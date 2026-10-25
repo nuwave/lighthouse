@@ -37,10 +37,10 @@ class CacheKeyAndTagsGenerator implements CacheKeyAndTags
 
         ksort($args);
         foreach ($args as $key => $value) {
-            $parts[] = $key;
-            $parts[] = is_array($value)
-                ? \Safe\json_encode($value)
-                : $value;
+            $parts[] = \Safe\json_encode($key);
+            $parts[] = $value instanceof \Stringable
+                ? 'object' . \Safe\json_encode((string) $value)
+                : \Safe\json_encode($value, JSON_PRESERVE_ZERO_FRACTION);
         }
 
         return implode(self::SEPARATOR, $parts);

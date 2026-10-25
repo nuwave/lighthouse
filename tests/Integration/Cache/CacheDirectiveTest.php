@@ -390,7 +390,7 @@ final class CacheDirectiveTest extends DBTestCase
         }
         GRAPHQL);
 
-        $result = $this->cache->get('lighthouse:Query::users:first:5');
+        $result = $this->cache->get('lighthouse:Query::users:"first":5');
 
         $this->assertInstanceOf(LengthAwarePaginator::class, $result);
         $this->assertCount(5, $result);
@@ -449,7 +449,7 @@ final class CacheDirectiveTest extends DBTestCase
             'id' => $user->getKey(),
         ]);
 
-        $posts = $this->cache->get("lighthouse:User:{$user->getKey()}:posts:first:3");
+        $posts = $this->cache->get("lighthouse:User:{$user->getKey()}:posts:\"first\":3");
         $this->assertInstanceOf(LengthAwarePaginator::class, $posts);
         $this->assertCount(3, $posts);
 
@@ -522,7 +522,7 @@ final class CacheDirectiveTest extends DBTestCase
 
         $posts = $this->cache
             ->tags($tags)
-            ->get("lighthouse:User:{$user->getKey()}:posts:first:3");
+            ->get("lighthouse:User:{$user->getKey()}:posts:\"first\":3");
         $this->assertInstanceOf(LengthAwarePaginator::class, $posts);
         $this->assertCount(3, $posts);
 
