@@ -330,7 +330,7 @@ final class CacheDirectiveTest extends DBTestCase
         }
         GRAPHQL);
 
-        $result = $this->cache->get('lighthouse:Query::users:first:5');
+        $result = $this->cache->get('lighthouse:Query::users:"first":5');
 
         $this->assertInstanceOf(LengthAwarePaginator::class, $result);
         $this->assertCount(5, $result);
@@ -389,7 +389,7 @@ final class CacheDirectiveTest extends DBTestCase
             'id' => $user->getKey(),
         ]);
 
-        $posts = $this->cache->get("lighthouse:User:{$user->getKey()}:posts:first:3");
+        $posts = $this->cache->get("lighthouse:User:{$user->getKey()}:posts:\"first\":3");
         $this->assertInstanceOf(LengthAwarePaginator::class, $posts);
         $this->assertCount(3, $posts);
 
@@ -462,7 +462,7 @@ final class CacheDirectiveTest extends DBTestCase
 
         $posts = $this->cache
             ->tags($tags)
-            ->get("lighthouse:User:{$user->getKey()}:posts:first:3");
+            ->get("lighthouse:User:{$user->getKey()}:posts:\"first\":3");
         $this->assertInstanceOf(LengthAwarePaginator::class, $posts);
         $this->assertCount(3, $posts);
 
@@ -520,6 +520,91 @@ final class CacheDirectiveTest extends DBTestCase
                     'field_string' => '',
                     'field_integer' => 0,
                 ],
+            ],
+        ]);
+    }
+
+    public function testDistinguishesFalseAndNullArgs(): void
+    {
+        $this->mockResolver(static fn (mixed $root, array $args): string => var_export($args['flag'], true));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(flag: Boolean): String @mock @cache
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo(flag: false)
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => 'false',
+            ],
+        ]);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo(flag: null)
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => 'NULL',
+            ],
+        ]);
+    }
+
+    public function testDistinguishesNullAndStringNullArgs(): void
+    {
+        $this->mockResolver(static fn (mixed $root, array $args): string => var_export($args['arg'], true));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(arg: String): String @mock @cache
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo(arg: "null")
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => "'null'",
+            ],
+        ]);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo(arg: null)
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => 'NULL',
+            ],
+        ]);
+    }
+
+    public function testIgnoresEntriesStoredUnderLegacyKeys(): void
+    {
+        $this->mockResolver(static fn (mixed $root, array $args): string => var_export($args['arg'], true));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(arg: String): String @mock @cache
+        }
+        GRAPHQL;
+
+        $this->cache->forever('lighthouse:Query::foo:arg:null', "'null'");
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo(arg: null)
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => 'NULL',
             ],
         ]);
     }
