@@ -3,7 +3,6 @@ parameters:
   bootstrapFiles:
   - phpstan-bootstrap.php
   paths:
-  - benchmarks
   - src
   - tests
   reportUnmatchedIgnoredErrors: false # As long as we support multiple Laravel versions at once, there will be some dead spots
@@ -51,6 +50,10 @@ parameters:
 
   # Relation forwards calls to Builder
   - '#Call to an undefined method Illuminate\\Database\\Eloquent\\Builder<Illuminate\\Database\\Eloquent\\Model>|Illuminate\\Database\\Eloquent\\Relations\\Relation<Illuminate\\Database\\Eloquent\\Model>|Illuminate\\Database\\Query\\Builder::(orderBy|where|whereIn|whereNotIn|whereBetween|whereJsonContains|whereNotBetween)\(\)\.#'
+
+  # webonyx/graphql-php < 15.14.1 types DocumentValidator::validate() as array instead of list
+  - path: src/GraphQL.php
+    message: '#Method Nuwave\\Lighthouse\\GraphQL::validateCacheableRules\(\) should return list<GraphQL\\Error\\Error> but returns (non-empty-)?array<int, GraphQL\\Error\\Error>\.#'
 
   # Laravel changes its generics arity between major versions
   - '#generic class (Illuminate\\Database\\Eloquent\\Builder|Laravel\\Scout\\Builder)( but)? does not specify its types#'
@@ -108,8 +111,6 @@ parameters:
 
   # Lots of work to specify the generics, little gain
   - path: tests
-    message: '#Method .+ return type with generic class Illuminate\\Testing\\TestResponse does not specify its types: TResponse#'
-  - path: benchmarks
     message: '#Method .+ return type with generic class Illuminate\\Testing\\TestResponse does not specify its types: TResponse#'
 
   # We don't care about configuration caching in our tests
