@@ -37,7 +37,11 @@ class UpdateModel implements ArgResolver, PreSaveArgumentsAware
             ?? throw new Error(self::MISSING_PRIMARY_KEY_FOR_UPDATE);
         assert($id instanceof Argument);
 
-        $model = ParentRelationScope::findOrFail($this->parentRelation, $model, $id->value);
+        $model = ParentRelationScope::findOrFail(
+            relation: $this->parentRelation,
+            model: $model,
+            id: $id->value,
+        );
 
         return ($this->previous)($model, $args);
     }

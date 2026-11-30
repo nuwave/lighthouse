@@ -43,7 +43,11 @@ class UpsertModel implements ArgResolver, PreSaveArgumentsAware
             $identifyingColumns = $this->identifyingColumnValues($args, $this->identifyingColumns)
                 ?? throw new Error(self::MISSING_IDENTIFYING_COLUMNS_FOR_UPSERT);
 
-            $existingModel = ParentRelationScope::firstForUpsert($this->parentRelation, $model, $identifyingColumns);
+            $existingModel = ParentRelationScope::firstForUpsert(
+                relation: $this->parentRelation,
+                model: $model,
+                columns: $identifyingColumns,
+            );
 
             if ($existingModel !== null) {
                 $model = $existingModel;
@@ -53,7 +57,11 @@ class UpsertModel implements ArgResolver, PreSaveArgumentsAware
         if ($existingModel === null) {
             $id = $this->retrieveID($model, $args);
             if ($id) {
-                $existingModel = ParentRelationScope::findForUpsert($this->parentRelation, $model, $id);
+                $existingModel = ParentRelationScope::findForUpsert(
+                    relation: $this->parentRelation,
+                    model: $model,
+                    id: $id,
+                );
                 if ($existingModel !== null) {
                     $model = $existingModel;
                 }
