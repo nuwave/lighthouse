@@ -71,6 +71,9 @@ class TypeRegistry
      */
     protected array $lazyTypes = [];
 
+    /** @var array<string, true> */
+    protected array $registeredTypeNames = [];
+
     public function __construct(
         protected DirectiveLocator $directiveLocator,
         protected ArgumentFactory $argumentFactory,
@@ -168,6 +171,7 @@ class TypeRegistry
         }
 
         $this->types[$name] = $type;
+        $this->registeredTypeNames[$name] = true;
 
         return $this;
     }
@@ -186,6 +190,7 @@ class TypeRegistry
         }
 
         $this->lazyTypes[$name] = $type;
+        $this->registeredTypeNames[$name] = true;
 
         return $this;
     }
@@ -199,7 +204,9 @@ class TypeRegistry
      */
     public function overwrite(Type $type): self
     {
-        $this->types[$type->name()] = $type;
+        $name = $type->name();
+        $this->types[$name] = $type;
+        unset($this->registeredTypeNames[$name]);
 
         return $this;
     }
@@ -214,11 +221,21 @@ class TypeRegistry
     public function overwriteLazy(string $name, callable $type): self
     {
         // The lazy type might have been resolved already
-        unset($this->types[$name]);
+        unset($this->types[$name], $this->registeredTypeNames[$name]);
 
         $this->lazyTypes[$name] = $type;
 
         return $this;
+    }
+
+    /** Ensure no type registered through register() or registerLazy() is also defined in the schema. */
+    public function assertRegisteredTypesAreUnique(): void
+    {
+        foreach ($this->registeredTypeNames as $name => $_) {
+            if (isset($this->documentAST->types[$name])) {
+                throw self::triedToRegisterPresentType($name);
+            }
+        }
     }
 
     /**

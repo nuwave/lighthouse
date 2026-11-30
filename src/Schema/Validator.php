@@ -25,6 +25,7 @@ class Validator
         $this->cache->clear();
 
         $originalSchema = $this->schemaBuilder->schema();
+        $this->typeRegistry->assertRegisteredTypesAreUnique();
         $schemaConfig = $originalSchema->getConfig();
 
         // We add schema directive definitions only here, since it is slow
