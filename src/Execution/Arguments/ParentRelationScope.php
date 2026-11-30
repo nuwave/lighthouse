@@ -111,7 +111,13 @@ class ParentRelationScope
             return $model->newQuery()->find($id);
         }
 
-        return self::firstForUpsert($relation, $model, [$model->getKeyName() => $id]);
+        $scopedModel = (clone $relation)->whereKey($id)->first();
+
+        if ($scopedModel === null && $model->newQueryWithoutScopes()->whereKey($id)->exists()) {
+            throw new Error(self::unrelatedModel([$id]));
+        }
+
+        return $scopedModel;
     }
 
     /**

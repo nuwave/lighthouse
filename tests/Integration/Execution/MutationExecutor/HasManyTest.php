@@ -1173,6 +1173,34 @@ final class HasManyTest extends DBTestCase
         $this->assertSame($otherUser->id, $otherUsersTask->user_id);
     }
 
+    public function testUpsertHasManyWithSoftDeletedIDOfOtherParentFailsWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $user = factory(User::class)->create();
+        $otherUser = factory(User::class)->create();
+        $otherUsersTask = factory(Task::class)->make();
+        $otherUsersTask->user()->associate($otherUser);
+        $otherUsersTask->save();
+        $otherUsersTask->delete();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($userID: ID!, $taskID: ID!) {
+            updateUser(input: {
+                id: $userID
+                tasks: {
+                    upsert: [{ id: $taskID, name: "hacked" }]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'userID' => $user->id,
+            'taskID' => $otherUsersTask->id,
+        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+    }
+
     public function testUpsertHasManyWithMissingIDCreatesWhenScopedToParent(): void
     {
         config(['lighthouse.nested_mutations_scope_to_parent' => true]);
