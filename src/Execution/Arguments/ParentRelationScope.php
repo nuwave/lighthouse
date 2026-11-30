@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
 use function Safe\json_encode;
+use function Safe\preg_match;
 
 class ParentRelationScope
 {
@@ -242,13 +243,13 @@ class ParentRelationScope
         $hasIntegerKey = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true);
 
         return $hasIntegerKey
-            ? array_map([self::class, 'digitsToInt'], $ids)
+            ? array_map([self::class, 'integerStringToInt'], $ids)
             : $ids;
     }
 
-    protected static function digitsToInt(mixed $id): mixed
+    protected static function integerStringToInt(mixed $id): mixed
     {
-        return is_string($id) && ctype_digit($id)
+        return is_string($id) && preg_match('/^-?\d+$/', $id) === 1
             ? (int) $id
             : $id;
     }
