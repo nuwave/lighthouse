@@ -509,6 +509,44 @@ final class HasOneTest extends DBTestCase
 
     /** @dataProvider existingModelMutations */
     #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertHasOneWithNewID(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $existingPost = factory(Post::class)->make();
+        $task->post()->save($existingPost);
+        $existingTitle = $existingPost->title;
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: {$task->id}
+                post: {
+                    upsert: {
+                        id: 42
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertSame(2, Post::count());
+
+        $newPost = Post::findOrFail(42);
+        $this->assertSame('bar', $newPost->title);
+        $this->assertSame($task->id, $newPost->task_id);
+
+        $oldPost = Post::findOrFail($existingPost->id);
+        $this->assertInstanceOf(Post::class, $oldPost);
+        $this->assertSame($existingTitle, $oldPost->title);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
     public function testUpdateAndDeleteHasOne(string $action): void
     {
         $task = factory(Task::class)->create();

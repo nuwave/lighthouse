@@ -293,6 +293,44 @@ final class MorphOneTest extends DBTestCase
 
     /** @dataProvider existingModelMutations */
     #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertMorphOneWithNewID(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $existingImage = factory(Image::class)->make();
+        $task->images()->save($existingImage);
+        $existingUrl = $existingImage->url;
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: {$task->id}
+                image: {
+                    upsert: {
+                        id: 42
+                        url: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertSame(2, Image::count());
+
+        $newImage = Image::findOrFail(42);
+        $this->assertSame('bar', $newImage->url);
+        $this->assertSame($task->id, $newImage->imageable_id);
+
+        $oldImage = Image::findOrFail($existingImage->id);
+        $this->assertInstanceOf(Image::class, $oldImage);
+        $this->assertSame($existingUrl, $oldImage->url);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
     public function testUpdateAndUpdateMorphOne(string $action): void
     {
         $task = factory(Task::class)->create();

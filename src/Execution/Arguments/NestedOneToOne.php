@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use GraphQL\Error\Error;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -44,7 +45,15 @@ class NestedOneToOne implements ArgResolver
         if ($args->has('upsert')) {
             $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation)));
 
-            $upsertModel($relation->first() ?? $relation->make(), $args->arguments['upsert']->value);
+            $upsertArgs = $args->arguments['upsert']->value;
+            assert($upsertArgs instanceof ArgumentSet);
+
+            $upsertModel(
+                $this->carriesID($relation->getRelated(), $upsertArgs)
+                    ? $relation->make()
+                    : $relation->first() ?? $relation->make(),
+                $upsertArgs,
+            );
         }
 
         if ($args->has('delete')) {
@@ -52,5 +61,16 @@ class NestedOneToOne implements ArgResolver
                 $args->arguments['delete']->toPlain(),
             );
         }
+    }
+
+    protected function carriesID(Model $related, ArgumentSet $args): bool
+    {
+        foreach (['id', $related->getKeyName()] as $key) {
+            if (isset($args->arguments[$key]) && $args->arguments[$key]->value) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
