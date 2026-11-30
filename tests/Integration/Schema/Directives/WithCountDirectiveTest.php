@@ -1,18 +1,18 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Tests\Integration\Schema\Directives;
 
-use Illuminate\Support\Facades\DB;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
 
-class WithCountDirectiveTest extends DBTestCase
+final class WithCountDirectiveTest extends DBTestCase
 {
     public function testEagerLoadsRelationCount(): void
     {
-        $this->schema = /** @lang GraphQL */ '
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type Query {
             users: [User!] @all
         }
@@ -22,48 +22,96 @@ class WithCountDirectiveTest extends DBTestCase
                 @withCount(relation: "tasks")
                 @method
         }
-        ';
+        GRAPHQL;
 
         factory(User::class, 3)->create()
-            ->each(function ($user) {
-                factory(Task::class, 3)->create([
-                    'user_id' => $user->getKey(),
-                ]);
+            ->each(static function (User $user): void {
+                $tasks = factory(Task::class, 3)->make();
+                $tasks->each(static function (Task $task) use ($user): void {
+                    $task->user()->associate($user);
+                    $task->save();
+                });
             });
 
-        $queries = 0;
-        DB::listen(function () use (&$queries): void {
-            $queries++;
+        $this->assertQueryCountMatches(2, function (): void {
+            $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            {
+                users {
+                    tasksCountLoaded
+                }
+            }
+            GRAPHQL)->assertExactJson([
+                'data' => [
+                    'users' => [
+                        [
+                            'tasksCountLoaded' => true,
+                        ],
+                        [
+                            'tasksCountLoaded' => true,
+                        ],
+                        [
+                            'tasksCountLoaded' => true,
+                        ],
+                    ],
+                ],
+            ]);
         });
+    }
 
-        $this->graphQL(/** @lang GraphQL */ '
+    public function testEagerLoadsRelationCountOntoEveryInstanceOfTheSameModel(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            role: Role @first
+        }
+
+        type Role {
+            users: [User!]! @belongsToMany
+        }
+
+        type User {
+            tasksCountLoaded: Boolean!
+                @withCount(relation: "tasks")
+                @method
+        }
+        GRAPHQL;
+
+        $role = factory(Role::class)->create();
+        $this->assertInstanceOf(Role::class, $role);
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $role->users()->attach($user, ['meta' => 'first']);
+        $role->users()->attach($user, ['meta' => 'second']);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            users {
-                tasksCountLoaded
+            role {
+                users {
+                    tasksCountLoaded
+                }
             }
         }
-        ')->assertExactJson([
+        GRAPHQL)->assertExactJson([
             'data' => [
-                'users' => [
-                    [
-                        'tasksCountLoaded' => true,
-                    ],
-                    [
-                        'tasksCountLoaded' => true,
-                    ],
-                    [
-                        'tasksCountLoaded' => true,
+                'role' => [
+                    'users' => [
+                        [
+                            'tasksCountLoaded' => true,
+                        ],
+                        [
+                            'tasksCountLoaded' => true,
+                        ],
                     ],
                 ],
             ],
         ]);
-
-        $this->assertSame(2, $queries);
     }
 
     public function testFailsToEagerLoadRelationCountWithoutRelation(): void
     {
-        $this->schema = /** @lang GraphQL */ '
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type Query {
             users: [User!] @all
         }
@@ -71,17 +119,17 @@ class WithCountDirectiveTest extends DBTestCase
         type User {
             name: String! @withCount
         }
-        ';
+        GRAPHQL;
 
         factory(User::class)->create();
 
         $this->expectException(DefinitionException::class);
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
             users {
                 name
             }
         }
-        ');
+        GRAPHQL);
     }
 }

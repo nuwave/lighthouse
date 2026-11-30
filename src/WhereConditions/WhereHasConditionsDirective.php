@@ -1,9 +1,10 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\WhereConditions;
 
-use Exception;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Str;
 
 class WhereHasConditionsDirective extends WhereConditionsBaseDirective
@@ -12,78 +13,83 @@ class WhereHasConditionsDirective extends WhereConditionsBaseDirective
     {
         return /** @lang GraphQL */ <<<'GRAPHQL'
 """
-Allows clients to filter a query based on the existence of a related model, using
-a dynamically controlled `WHERE` condition that applies to the relationship.
+Allow clients to filter a query by the existence of a related model.
+A dynamically controlled `WHERE` condition applies to the relationship.
 """
 directive @whereHasConditions(
     """
     The Eloquent relationship that the conditions will be applied to.
 
-    This argument can be omitted if the argument name follows the naming
-    convention `has{$RELATION}`. For example, if the Eloquent relationship
-    is named `posts`, the argument name must be `hasPosts`.
+    This argument can be omitted if the argument name follows the naming convention `has{$RELATION}`.
+    For example, if the Eloquent relationship is named `posts`, the argument name must be `hasPosts`.
     """
     relation: String
 
     """
     Restrict the allowed column names to a well-defined list.
     This improves introspection capabilities and security.
-    Mutually exclusive with the `columnsEnum` argument.
+    Mutually exclusive with `columnsEnum`.
     """
     columns: [String!]
 
     """
     Use an existing enumeration type to restrict the allowed columns to a predefined list.
-    This allowes you to re-use the same enum for multiple fields.
-    Mutually exclusive with the `columns` argument.
+    This allows you to re-use the same enum for multiple fields.
+    Mutually exclusive with `columns`.
     """
     columnsEnum: String
+
+    """
+    Reference a method that applies the client given conditions to the query builder.
+
+    Expected signature: `(
+        \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder $builder,
+        array<string, mixed> $whereConditions
+    ): void`
+
+    Consists of two parts: a class name and a method name, separated by an `@` symbol.
+    If you pass only a class name, the method name defaults to `__invoke`.
+    """
+    handler: String = "\\Nuwave\\Lighthouse\\WhereConditions\\WhereConditionsHandler"
 ) on ARGUMENT_DEFINITION
 GRAPHQL;
     }
 
-    /**
-     * @param  array<string, mixed>|null  $value  The client given conditions
-     */
-    public function handleBuilder($builder, $value): object
+    /** @param  array<string, mixed>|null  $value  The client given conditions */
+    public function handleBuilder(QueryBuilder|EloquentBuilder|Relation $builder, $value): QueryBuilder|EloquentBuilder|Relation
     {
-        if (null === $value) {
+        if ($value === null) {
             return $builder;
         }
 
         if (! $builder instanceof EloquentBuilder) {
-            throw new Exception('Can not get model from builder of class: '.get_class($builder));
+            throw new \Exception('Can not get model from builder of class: ' . $builder::class);
         }
-        $model = $builder->getModel();
 
-        $this->handleWhereConditions(
+        $this->handle(
             $builder,
             [
                 'HAS' => [
-                    'relation' => $this->getRelationName(),
+                    'relation' => $this->relationName(),
                     'amount' => WhereConditionsServiceProvider::DEFAULT_HAS_AMOUNT,
                     'operator' => '>=',
                     'condition' => $value,
                 ],
             ],
-            $model
         );
 
         return $builder;
     }
 
-    /**
-     * Get the name of the Eloquent relationship that is used for the query.
-     */
-    public function getRelationName(): string
+    /** Get the name of the Eloquent relationship that is used for the query. */
+    protected function relationName(): string
     {
         $relationName = $this->directiveArgValue('relation');
 
-        // If the relation name is not set explicitly, we assume the argument
-        // name follows a convention and contains the relation name
+        // If the relation name is not set explicitly, we assume the argument name follows a convention and contains the relation name
         if (is_null($relationName)) {
-            $relationName = lcfirst(
-                Str::after($this->nodeName(), 'has')
+            return lcfirst(
+                Str::after($this->nodeName(), 'has'),
             );
         }
 

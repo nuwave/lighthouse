@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\Schema\Directives;
 
@@ -7,7 +7,7 @@ use Nuwave\Lighthouse\Schema\AST\ASTHelper;
 
 class ModelDirective extends BaseDirective
 {
-    const NAME = 'model';
+    public const NAME = 'model';
 
     public static function definition(): string
     {
@@ -26,9 +26,7 @@ directive @model(
 GRAPHQL;
     }
 
-    /**
-     * Attempt to get the model class name from this directive.
-     */
+    /** Attempt to get the model class name from this directive. */
     public static function modelClass(Node $node): ?string
     {
         $modelDirective = ASTHelper::directiveDefinition($node, self::NAME);

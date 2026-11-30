@@ -1,10 +1,12 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\Schema\Directives;
 
-use Closure;
-use GraphQL\Type\Definition\ResolveInfo;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 
 trait RelationDirectiveHelpers
 {
@@ -12,40 +14,51 @@ trait RelationDirectiveHelpers
 
     abstract protected function nodeName(): string;
 
-    /**
-     * @return array<int, string>
-     */
+    /** @return array<int, string> */
     protected function scopes(): array
     {
-        return $this->directiveArgValue('scopes')
-            ?? [];
+        return $this->directiveArgValue('scopes', []);
     }
 
     protected function relation(): string
     {
-        return $this->directiveArgValue('relation')
-            ?? $this->nodeName();
+        return $this->directiveArgValue('relation', $this->nodeName());
     }
 
     /**
-     * @return \Closure(object): void
+     * @param  array<string, mixed>  $args
+     *
+     * @return \Closure(\Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>|\Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>, mixed=): void
      */
-    protected function makeBuilderDecorator(ResolveInfo $resolveInfo): Closure
+    protected function makeBuilderDecorator(mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): \Closure
     {
-        return function (object $builder) use ($resolveInfo) {
+        return function (object $builder, mixed $specificRoot = null) use ($root, $args, $context, $resolveInfo): void {
             if ($builder instanceof Relation) {
                 $builder = $builder->getQuery();
             }
 
-            $resolveInfo->argumentSet->enhanceBuilder(
+            assert($builder instanceof QueryBuilder || $builder instanceof EloquentBuilder);
+
+            $resolveInfo->enhanceBuilder(
                 $builder,
-                $this->scopes()
+                $this->scopes(),
+                /**
+                 * Sometimes overridden to use a different model than the usual root.
+                 *
+                 * @see \Nuwave\Lighthouse\Execution\ModelsLoader\PaginatedModelsLoader::loadRelatedModels
+                 * @see \Tests\Integration\Schema\Directives\BuilderDirectiveTest::testCallsCustomBuilderMethodOnFieldWithSpecificModel
+                 */
+                $specificRoot ?? $root,
+                $args,
+                $context,
+                $resolveInfo,
             );
         };
     }
 
     /**
      * @param  array<string, mixed>  $args
+     *
      * @return array<int, int|string>
      */
     protected function qualifyPath(array $args, ResolveInfo $resolveInfo): array
@@ -59,7 +72,7 @@ trait RelationDirectiveHelpers
         }
 
         // Each relation must be loaded separately
-        $path [] = $this->relation();
+        $path[] = $this->relation();
 
         // Scopes influence the result of the query
         return array_merge($path, $this->scopes());

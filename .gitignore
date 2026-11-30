@@ -4,13 +4,28 @@
 # Individual per developer
 .env
 .idea
+.vscode
 phpunit.xml
+.gitpod.yml
+docs/superpowers
 
 # Generated files
 .phpunit.result.cache
-build
+.php-cs-fixer.cache
+phpstan-tmp-dir
+rector-tmp-dir
+proto-tmp
+benchmarks/tally-results
 
 # composer
 composer.phar
 composer.lock
+!benchmarks/composer.lock
 vendor
+
+# lnai-generated
+.ai/.lnai-manifest.json
+.claude/CLAUDE.md
+.claude/settings.json
+/AGENTS.md
+# end lnai-generated

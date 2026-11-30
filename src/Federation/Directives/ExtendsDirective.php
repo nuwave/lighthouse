@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\Federation\Directives;
 
@@ -6,17 +6,15 @@ use Nuwave\Lighthouse\Schema\Directives\BaseDirective;
 
 class ExtendsDirective extends BaseDirective
 {
-    const NAME = 'extends';
+    public const NAME = 'extends';
 
-    /**
-     * @see https://www.apollographql.com/docs/apollo-server/federation/federation-spec/#schema-modifications-glossary
-     */
+    /** @see https://www.apollographql.com/docs/apollo-server/federation/federation-spec/#schema-modifications-glossary */
     public static function definition(): string
     {
         return /* @lang GraphQL */ <<<'GRAPHQL'
 """
-Some libraries such as graphql-java don't have native support for type extensions in their printer. Apollo Federation
-supports using an @extends directive in place of extend type to annotate type references:
+Some libraries such as graphql-java don't have native support for type extensions in their printer.
+Apollo Federation supports using an @extends directive in place of extend type to annotate type references:
 
     type User @key(fields: "id") @extends {
 

@@ -1,14 +1,15 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\WhereConditions;
 
-use GraphQL\Error\Error;
 use GraphQL\Language\AST\FieldDefinitionNode;
 use GraphQL\Language\AST\InputValueDefinitionNode;
+use GraphQL\Language\AST\InterfaceTypeDefinitionNode;
 use GraphQL\Language\AST\ObjectTypeDefinitionNode;
 use GraphQL\Language\Parser;
+use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Nuwave\Lighthouse\Schema\AST\ASTHelper;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
@@ -22,119 +23,28 @@ abstract class WhereConditionsBaseDirective extends BaseDirective implements Arg
     use GeneratesColumnsEnum;
 
     /**
-     * @var \Nuwave\Lighthouse\WhereConditions\Operator
+     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>|\Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>  $builder  the builder used to resolve the field
+     * @param  array<string, mixed>  $value  the client given value of the argument
      */
-    protected $operator;
-
-    public function __construct(Operator $operator)
+    protected function handle(QueryBuilder|EloquentBuilder|Relation $builder, array $value): void
     {
-        $this->operator = $operator;
-    }
+        $handler = $this->directiveHasArgument('handler')
+            ? $this->getResolverFromArgument('handler')
+            : Container::getInstance()->make(WhereConditionsHandler::class);
 
-    /**
-     * @param  \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder  $builder
-     * @param  array<string, mixed>  $whereConditions
-     * @return \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder
-     */
-    public function handleWhereConditions(
-        object $builder,
-        array $whereConditions,
-        Model $model = null,
-        string $boolean = 'and'
-    ) {
-        if ($builder instanceof EloquentBuilder) {
-            $model = $builder->getModel();
-        }
-
-        if ($andConnectedConditions = $whereConditions['AND'] ?? null) {
-            $builder->whereNested(
-                function ($builder) use ($andConnectedConditions, $model): void {
-                    foreach ($andConnectedConditions as $condition) {
-                        $this->handleWhereConditions($builder, $condition, $model);
-                    }
-                },
-                $boolean
-            );
-        }
-
-        if ($orConnectedConditions = $whereConditions['OR'] ?? null) {
-            $builder->whereNested(
-                function ($builder) use ($orConnectedConditions, $model): void {
-                    foreach ($orConnectedConditions as $condition) {
-                        $this->handleWhereConditions($builder, $condition, $model, 'or');
-                    }
-                },
-                $boolean
-            );
-        }
-
-        if (($hasRelationConditions = $whereConditions['HAS'] ?? null) && $model) {
-            $nestedBuilder = $this->handleHasCondition(
-                $model,
-                $hasRelationConditions['relation'],
-                $hasRelationConditions['operator'],
-                $hasRelationConditions['amount'],
-                $hasRelationConditions['condition'] ?? null
-            );
-
-            // @phpstan-ignore-next-line Simply wrong, maybe from Larastan?
-            $builder->addNestedWhereQuery($nestedBuilder, $boolean);
-        }
-
-        if ($column = $whereConditions['column'] ?? null) {
-            static::assertValidColumnReference($column);
-
-            return $this->operator->applyConditions($builder, $whereConditions, $boolean);
-        }
-
-        return $builder;
-    }
-
-    /**
-     * @param  array<string, mixed>|null  $condition
-     */
-    public function handleHasCondition(
-        Model $model,
-        string $relation,
-        string $operator,
-        int $amount,
-        ?array $condition = null
-    ): QueryBuilder {
-        return $model
-            ->newQuery()
-            ->whereHas(
-                $relation,
-                $condition
-                    ? function ($builder) use ($condition): void {
-                        $this->handleWhereConditions(
-                            $builder,
-                            $this->prefixConditionWithTableName(
-                                $condition,
-                                $builder->getModel()
-                            ),
-                            $builder->getModel()
-                        );
-                    }
-                    : null,
-                $operator,
-                $amount
-            )
-            ->getQuery();
-    }
-
-    public static function invalidColumnName(string $column): string
-    {
-        return "Column names may contain only alphanumerics or underscores, and may not begin with a digit, got: $column";
+        $handler($builder, $value);
     }
 
     public function manipulateArgDefinition(
         DocumentAST &$documentAST,
         InputValueDefinitionNode &$argDefinition,
         FieldDefinitionNode &$parentField,
-        ObjectTypeDefinitionNode &$parentType
+        ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType,
     ): void {
+        $this->validateMutuallyExclusiveArguments(['columns', 'columnsEnum']);
+
         if ($this->hasAllowedColumns()) {
-            $restrictedWhereConditionsName = ASTHelper::qualifiedArgType($argDefinition, $parentField, $parentType).$this->generatedInputSuffix();
+            $restrictedWhereConditionsName = ASTHelper::qualifiedArgType($argDefinition, $parentField, $parentType) . $this->generatedInputSuffix();
             $argDefinition->type = Parser::namedType($restrictedWhereConditionsName);
             $allowedColumnsEnumName = $this->generateColumnsEnum($documentAST, $argDefinition, $parentField, $parentType);
 
@@ -142,59 +52,28 @@ abstract class WhereConditionsBaseDirective extends BaseDirective implements Arg
                 ->setTypeDefinition(
                     WhereConditionsServiceProvider::createWhereConditionsInputType(
                         $restrictedWhereConditionsName,
-                        "Dynamic WHERE conditions for the `{$argDefinition->name->value}` argument on the query `{$parentField->name->value}`.",
-                        $allowedColumnsEnumName
-                    )
+                        "Dynamic WHERE conditions for the `{$argDefinition->name->value}` argument of the query `{$parentField->name->value}`.",
+                        $allowedColumnsEnumName,
+                    ),
+                )
+                ->setTypeDefinition(
+                    WhereConditionsServiceProvider::createHasConditionInputType(
+                        $restrictedWhereConditionsName,
+                        "Dynamic WHERE HAS conditions for the `{$argDefinition->name->value}` argument of the query `{$parentField->name->value}`.",
+                        'String',
+                    ),
                 )
                 ->setTypeDefinition(
                     WhereConditionsServiceProvider::createHasConditionsInputType(
                         $restrictedWhereConditionsName,
-                        "Dynamic HAS conditions for WHERE conditions for the `{$argDefinition->name->value}` argument on the query `{$parentField->name->value}`."
-                    )
+                        "Dynamic HAS conditions for WHERE conditions for the `{$argDefinition->name->value}` argument of the query `{$parentField->name->value}`.",
+                    ),
                 );
         } else {
             $argDefinition->type = Parser::namedType(WhereConditionsServiceProvider::DEFAULT_WHERE_CONDITIONS);
         }
     }
 
-    /**
-     * Ensure the column name is well formed to prevent SQL injection.
-     *
-     * @throws \GraphQL\Error\Error
-     */
-    protected static function assertValidColumnReference(string $column): void
-    {
-        // A valid column reference:
-        // - must not start with a digit, dot or hyphen
-        // - must contain only alphanumerics, digits, underscores, dots, hyphens or JSON references
-        $match = \Safe\preg_match('/^(?![0-9.-])([A-Za-z0-9_.-]|->)*$/', $column);
-        if ($match === 0) {
-            throw new Error(
-                self::invalidColumnName($column)
-            );
-        }
-    }
-
-    /**
-     * If the condition references a column, prefix it with the table name.
-     *
-     * This is important for queries which can otherwise be ambiguous, for
-     * example when multiple tables with a column "id" are involved.
-     *
-     * @param  array<string, mixed>  $condition
-     * @return array<string, mixed>
-     */
-    protected function prefixConditionWithTableName(array $condition, Model $model): array
-    {
-        if ($column = $condition['column'] ?? null) {
-            $condition['column'] = $model->getTable().'.'.$column;
-        }
-
-        return $condition;
-    }
-
-    /**
-     * Get the suffix that will be added to generated input types.
-     */
+    /** Get the suffix that will be added to generated input types. */
     abstract protected function generatedInputSuffix(): string;
 }

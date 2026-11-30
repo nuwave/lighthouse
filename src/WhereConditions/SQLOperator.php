@@ -1,14 +1,16 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\WhereConditions;
 
 use GraphQL\Error\Error;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 
 class SQLOperator implements Operator
 {
-    public static function missingValueForColumn(string $column): string
+    public static function missingValueForColumn(string $column): Error
     {
-        return "Did not receive a value to match the WhereConditions for column {$column}.";
+        return new Error("Did not receive a value to match the WhereConditions for column {$column}.");
     }
 
     public function enumDefinition(): string
@@ -38,7 +40,7 @@ enum SQLOperator {
     LIKE @enum(value: "LIKE")
 
     "Negation of simple pattern matching (`NOT LIKE`)"
-    NOT_LIKE @enum(value: "NOT_LIKE")
+    NOT_LIKE @enum(value: "NOT LIKE")
 
     "Whether a value is within a set of values (`IN`)"
     IN @enum(value: "In")
@@ -57,6 +59,36 @@ enum SQLOperator {
 
     "Whether a value is not null (`IS NOT NULL`)"
     IS_NOT_NULL @enum(value: "NotNull")
+
+    "Whether the JSON path given in `column` exists, e.g. `preferences->theme`."
+    JSON_CONTAINS_KEY @enum(value: "JsonContainsKey")
+
+    "Whether the JSON path given in `column` does not exist, e.g. `preferences->theme`."
+    JSON_DOESNT_CONTAIN_KEY @enum(value: "JsonDoesntContainKey")
+
+    "Whether a value is in the JSON."
+    JSON_CONTAINS @enum(value: "JsonContains")
+
+    "Whether a value is not in the JSON."
+    JSON_DOESNT_CONTAIN @enum(value: "JsonDoesntContain")
+
+    "Whether the length of the JSON array equals the value."
+    JSON_LENGTH_EQ @enum(value: "JsonLengthEq")
+
+    "Whether the length of the JSON array does not equal the value."
+    JSON_LENGTH_NEQ @enum(value: "JsonLengthNeq")
+
+    "Whether the length of the JSON array is less than the value."
+    JSON_LENGTH_LT @enum(value: "JsonLengthLt")
+
+    "Whether the length of the JSON array is greater than the value."
+    JSON_LENGTH_GT @enum(value: "JsonLengthGt")
+
+    "Whether the length of the JSON array is less than or equal to the value."
+    JSON_LENGTH_LTE @enum(value: "JsonLengthLte")
+
+    "Whether the length of the JSON array is greater than or equal to the value."
+    JSON_LENGTH_GTE @enum(value: "JsonLengthGte")
 }
 GRAPHQL;
     }
@@ -71,7 +103,7 @@ GRAPHQL;
         return 'GTE';
     }
 
-    public function applyConditions($builder, array $whereConditions, string $boolean)
+    public function applyConditions(QueryBuilder|EloquentBuilder $builder, array $whereConditions, string $boolean): QueryBuilder|EloquentBuilder
     {
         $column = $whereConditions['column'];
 
@@ -86,12 +118,22 @@ GRAPHQL;
         $arity = $this->operatorArity($operator);
 
         if ($arity === 3) {
-            // Usually, the operator is passed as the second argument to the condition
-            // method, e.g. ->where('some_col', '=', $value)
-            $args[] = $operator;
+            // Usually, the operator is passed as the second argument to the condition method, e.g. ->where('some_col', '=', $value)
+            $args[] = match ($operator) {
+                'JsonLengthEq' => '=',
+                'JsonLengthNeq' => '!=',
+                'JsonLengthLt' => '<',
+                'JsonLengthGt' => '>',
+                'JsonLengthLte' => '<=',
+                'JsonLengthGte' => '>=',
+                default => $operator,
+            };
+
+            if (str_starts_with($operator, 'JsonLength')) {
+                $method .= 'JsonLength';
+            }
         } else {
-            // We utilize the fact that the operators are named after Laravel's condition
-            // methods so we can simply append the name, e.g. whereNull, whereNotBetween
+            // We use the fact that the operators are named after Laravel's condition methods, so we can append the name, e.g. whereNull, whereNotBetween
             $method .= $operator;
         }
 
@@ -99,9 +141,7 @@ GRAPHQL;
             // The conditions with arity 1 require no args apart from the column name.
             // All other arities take a value to query against.
             if (! array_key_exists('value', $whereConditions)) {
-                throw new Error(
-                    self::missingValueForColumn($column)
-                );
+                throw self::missingValueForColumn($column);
             }
 
             $args[] = $whereConditions['value'];
@@ -115,11 +155,11 @@ GRAPHQL;
 
     protected function operatorArity(string $operator): int
     {
-        if (in_array($operator, ['Null', 'NotNull'])) {
+        if (in_array($operator, ['Null', 'NotNull', 'JsonContainsKey', 'JsonDoesntContainKey'], strict: true)) {
             return 1;
         }
 
-        if (in_array($operator, ['In', 'NotIn', 'Between', 'NotBetween'])) {
+        if (in_array($operator, ['In', 'NotIn', 'Between', 'NotBetween', 'JsonContains', 'JsonDoesntContain'], strict: true)) {
             return 2;
         }
 
