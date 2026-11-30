@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.74.3
+
+### Fixed
+
+- Load `@with` and `@withCount` relations onto every instance of a model that is hydrated more than once under the same path, e.g. through duplicate pivot rows https://github.com/nuwave/lighthouse/pull/2807
+
 ## v6.74.2
 
 ### Changed
