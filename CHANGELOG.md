@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.76.2
+
+### Fixed
+
+- Fail nested BelongsTo and MorphTo `connect` when the related model does not exist or a global scope hides it https://github.com/nuwave/lighthouse/pull/2067
+
 ## v6.76.1
 
 ### Fixed
