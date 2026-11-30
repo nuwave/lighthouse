@@ -2,12 +2,15 @@
 
 namespace Tests\Integration\Subscriptions;
 
+use GraphQL\Type\Definition\InputObjectType;
+use GraphQL\Type\Definition\Type;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
+use Nuwave\Lighthouse\Schema\TypeRegistry;
 use Nuwave\Lighthouse\Subscriptions\BroadcastDriverManager;
 use Nuwave\Lighthouse\Subscriptions\Broadcasters\LogBroadcaster;
 use Nuwave\Lighthouse\Subscriptions\Storage\CacheStorageManager;
@@ -237,6 +240,46 @@ final class SubscriptionTest extends TestCase
         $response->assertGraphQLBroadcasted([
             ['title' => 'Foobar'],
         ]);
+    }
+
+    public function testStoresInputObjectVariableParsedToObjectUnchanged(): void
+    {
+        $typeRegistry = $this->app->make(TypeRegistry::class);
+        $typeRegistry->register(new InputObjectType([
+            'name' => 'PostSearch',
+            'fields' => [
+                'title' => Type::string(),
+            ],
+            'parseValue' => static fn (array $fields): object => (object) $fields,
+        ]));
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        extend type Subscription {
+            onPostSearched(search: PostSearch!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostUpdated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription OnPostSearched($search: PostSearch!) {
+            onPostSearched(search: $search) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'search' => [
+                'title' => 'Foobar',
+            ],
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_POST_SEARCHED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertEquals(
+            ['search' => (object) ['title' => 'Foobar']],
+            $subscriber->variables,
+        );
     }
 
     public function testWithExcludeEmpty(): void

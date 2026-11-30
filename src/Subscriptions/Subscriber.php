@@ -4,9 +4,9 @@ namespace Nuwave\Lighthouse\Subscriptions;
 
 use GraphQL\Language\AST\DocumentNode;
 use GraphQL\Language\AST\NodeList;
+use GraphQL\Type\Definition\EnumType;
 use GraphQL\Type\Definition\InputObjectType;
 use GraphQL\Type\Definition\InputType;
-use GraphQL\Type\Definition\LeafType;
 use GraphQL\Type\Definition\ListOfType;
 use GraphQL\Type\Definition\NonNull;
 use GraphQL\Utils\AST;
@@ -47,7 +47,9 @@ class Subscriber
     public mixed $root;
 
     /**
-     * The variables passed to the subscription query.
+     * The variables passed to the subscription query, replayed on broadcast.
+     *
+     * Enum values hold their GraphQL names, use $args for coerced values.
      *
      * @var array<string, mixed>
      */
@@ -134,7 +136,7 @@ class Subscriber
     }
 
     /**
-     * Revert coerced variables to their input representation, so replaying the query coerces them again.
+     * Revert coerced enum variables to their external representation, so replaying the query coerces them again.
      *
      * @return array<string, mixed>
      */
@@ -180,6 +182,10 @@ class Subscriber
         }
 
         if ($type instanceof InputObjectType) {
+            if (! is_array($internalValue)) {
+                return $internalValue;
+            }
+
             $externalFields = [];
             foreach ($internalValue as $fieldName => $fieldValue) {
                 $externalFields[$fieldName] = $this->externalValue($fieldValue, $type->getField($fieldName)->getType());
@@ -188,9 +194,11 @@ class Subscriber
             return $externalFields;
         }
 
-        assert($type instanceof LeafType, 'other input types were exhausted');
+        if ($type instanceof EnumType) {
+            return $type->serialize($internalValue);
+        }
 
-        return $type->serialize($internalValue);
+        return $internalValue;
     }
 
     protected function contextSerializer(): SerializesContext
