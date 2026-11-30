@@ -74,7 +74,7 @@ class ParentRelationScope
         }
 
         // Duplicate pivot rows return a model more than once
-        $models = (clone $relation)
+        $models = self::relatedQuery($relation)
             ->whereKey($ids)
             ->get()
             ->unique();
@@ -136,7 +136,7 @@ class ParentRelationScope
                 ->find($id);
         }
 
-        $scopedModel = (clone $relation)
+        $scopedModel = self::relatedQuery($relation)
             ->whereKey($id)
             ->first();
 
@@ -168,7 +168,7 @@ class ParentRelationScope
             $qualifiedColumns[$model->qualifyColumn($column)] = $value;
         }
 
-        $scopedModel = (clone $relation)
+        $scopedModel = self::relatedQuery($relation)
             ->where($qualifiedColumns)
             ->first();
 
@@ -182,5 +182,19 @@ class ParentRelationScope
         }
 
         return $scopedModel;
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>  $relation
+     *
+     * @return \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>
+     */
+    protected static function relatedQuery(Relation $relation): Relation
+    {
+        // A custom select() on the relation may omit the related key
+        return (clone $relation)
+            ->select(
+                $relation->getRelated()->qualifyColumn('*'),
+            );
     }
 }

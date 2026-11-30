@@ -1141,6 +1141,59 @@ final class HasManyTest extends DBTestCase
         $this->assertSame($otherUser->id, $otherUsersTask->user_id);
     }
 
+    public function testUpdateHasManyThroughProjectedRelationWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type User {
+            id: ID!
+        }
+
+        type Mutation {
+            updateUser(input: UpdateUserInput! @spread): User @update
+        }
+
+        input UpdateUserInput {
+            id: ID!
+            taskNames: UpdateTaskNamesRelation
+        }
+
+        input UpdateTaskNamesRelation {
+            update: [UpdateTaskInput!]
+        }
+
+        input UpdateTaskInput {
+            id: ID!
+            name: String
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $task = factory(Task::class)->make();
+        $task->user()->associate($user);
+        $task->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($userID: ID!, $taskID: ID!) {
+            updateUser(input: {
+                id: $userID
+                taskNames: {
+                    update: [{ id: $taskID, name: "updated" }]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'userID' => $user->id,
+            'taskID' => $task->id,
+        ])->assertGraphQLErrorFree();
+
+        $task->refresh();
+        $this->assertSame('updated', $task->name);
+    }
+
     public function testUpsertHasManyWithoutRelationFailsWhenScopedToParent(): void
     {
         config(['lighthouse.nested_mutations_scope_to_parent' => true]);

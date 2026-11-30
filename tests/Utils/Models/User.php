@@ -139,6 +139,13 @@ final class User extends Authenticatable
         return $this->hasMany(Task::class);
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<\Tests\Utils\Models\Task, $this> */
+    public function taskNames(): HasMany
+    {
+        return $this->hasMany(Task::class)
+            ->select(['user_id', 'name']);
+    }
+
     /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\Tests\Utils\Models\Team, $this> */
     public function team(): BelongsTo
     {
