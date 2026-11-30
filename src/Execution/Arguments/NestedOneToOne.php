@@ -37,13 +37,23 @@ class NestedOneToOne implements ArgResolver
         }
 
         if ($args->has('update')) {
-            $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation), parentRelation: $relation));
+            $updateModel = new ResolveNested(
+                new UpdateModel(
+                    new SaveModel($relation),
+                    parentRelation: $relation,
+                ),
+            );
 
             $updateModel($relation->make(), $args->arguments['update']->value);
         }
 
         if ($args->has('upsert')) {
-            $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation), parentRelation: $relation));
+            $upsertModel = new ResolveNested(
+                new UpsertModel(
+                    new SaveModel($relation),
+                    parentRelation: $relation,
+                ),
+            );
 
             $upsertModel($relation->first() ?? $relation->make(), $args->arguments['upsert']->value);
         }
