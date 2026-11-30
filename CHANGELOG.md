@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.75.0
+
+### Added
+
+- Add `@morphedByMany` directive https://github.com/nuwave/lighthouse/pull/2817
+
 ## v6.74.3
 
 ### Fixed
