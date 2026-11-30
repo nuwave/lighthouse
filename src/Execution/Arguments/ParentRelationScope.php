@@ -18,10 +18,13 @@ class ParentRelationScope
     /** @param  array<mixed>  $values */
     public static function unrelatedModel(array $values): string
     {
-        $valueList = implode(', ', array_map(
-            static fn (mixed $value): mixed => is_scalar($value) ? $value : json_encode($value),
-            $values,
-        ));
+        $valueList = implode(
+            ', ',
+            array_map(
+                static fn (mixed $value): mixed => is_scalar($value) ? $value : json_encode($value),
+                $values,
+            ),
+        );
 
         return self::UNRELATED_MODEL . ": {$valueList}.";
     }
@@ -33,10 +36,10 @@ class ParentRelationScope
      */
     public static function applies(?Relation $relation): bool
     {
-        // TODO remove the config check with v7
         return $relation !== null
             // BelongsTo update and upsert attach unrelated models by design
             && ! $relation instanceof BelongsTo
+            // TODO remove the config check with v7
             && config('lighthouse.nested_mutations_scope_to_parent');
     }
 
@@ -47,10 +50,12 @@ class ParentRelationScope
     public static function findOrFail(?Relation $relation, Model $model, mixed $id): Model
     {
         if (! self::applies($relation)) {
-            return $model->newQuery()->findOrFail($id);
+            return $model->newQuery()
+                ->findOrFail($id);
         }
 
-        return self::findMany($relation, [$id])->firstOrFail();
+        return self::findMany($relation, [$id])
+            ->firstOrFail();
     }
 
     /**
@@ -64,11 +69,15 @@ class ParentRelationScope
         if (! self::applies($relation)) {
             $related = $relation->getRelated();
 
-            return $related->whereIn($related->getKeyName(), $ids)->get();
+            return $related->whereIn($related->getKeyName(), $ids)
+                ->get();
         }
 
         // Duplicate pivot rows return a model more than once
-        $models = (clone $relation)->whereKey($ids)->get()->unique();
+        $models = (clone $relation)
+            ->whereKey($ids)
+            ->get()
+            ->unique();
 
         $comparableIDs = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true)
             ? array_map('intval', $ids)
@@ -108,12 +117,20 @@ class ParentRelationScope
     public static function findForUpsert(?Relation $relation, Model $model, mixed $id): ?Model
     {
         if (! self::applies($relation)) {
-            return $model->newQuery()->find($id);
+            return $model->newQuery()
+                ->find($id);
         }
 
-        $scopedModel = (clone $relation)->whereKey($id)->first();
+        $scopedModel = (clone $relation)
+            ->whereKey($id)
+            ->first();
 
-        if ($scopedModel === null && $model->newQueryWithoutScopes()->whereKey($id)->exists()) {
+        if (
+            $scopedModel === null
+            && $model->newQueryWithoutScopes()
+                ->whereKey($id)
+                ->exists()
+        ) {
             throw new Error(self::unrelatedModel([$id]));
         }
 
@@ -127,7 +144,8 @@ class ParentRelationScope
     public static function firstForUpsert(?Relation $relation, Model $model, array $columns): ?Model
     {
         if (! self::applies($relation)) {
-            return $model->newQuery()->firstWhere($columns);
+            return $model->newQuery()
+                ->firstWhere($columns);
         }
 
         $qualifiedColumns = [];
@@ -135,9 +153,16 @@ class ParentRelationScope
             $qualifiedColumns[$model->qualifyColumn($column)] = $value;
         }
 
-        $scopedModel = (clone $relation)->where($qualifiedColumns)->first();
+        $scopedModel = (clone $relation)
+            ->where($qualifiedColumns)
+            ->first();
 
-        if ($scopedModel === null && $model->newQuery()->where($columns)->exists()) {
+        if (
+            $scopedModel === null
+            && $model->newQuery()
+                ->where($columns)
+                ->exists()
+        ) {
             throw new Error(self::unrelatedModel($columns));
         }
 

@@ -66,7 +66,10 @@ class NestedOneToMany implements ArgResolver
         }
 
         if ($args->has('delete')) {
-            ParentRelationScope::delete($relation, Arr::wrap($args->arguments['delete']->toPlain()));
+            ParentRelationScope::delete(
+                $relation,
+                Arr::wrap($args->arguments['delete']->toPlain()),
+            );
         }
     }
 }

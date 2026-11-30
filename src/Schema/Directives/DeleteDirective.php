@@ -95,7 +95,11 @@ GRAPHQL;
                 $relation->delete();
             }
         } else {
-            foreach (ParentRelationScope::findMany($relation, Arr::wrap($idOrIds)) as $related) {
+            $relatedModels = ParentRelationScope::findMany(
+                $relation,
+                Arr::wrap($idOrIds),
+            );
+            foreach ($relatedModels as $related) {
                 $related->delete();
             }
         }
