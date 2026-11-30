@@ -184,7 +184,10 @@ class DocumentAST implements Arrayable
             }
         }
 
-        $schemaNodes = array_filter([$schemaDefinition ?? null, ...$instance->schemaExtensions]);
+        $schemaNodes = array_filter([
+            $schemaDefinition ?? null,
+            ...$instance->schemaExtensions,
+        ]);
         $explicitRootTypes = [];
         foreach ($schemaNodes as $schemaNode) {
             foreach ($schemaNode->operationTypes as $operationType) {
