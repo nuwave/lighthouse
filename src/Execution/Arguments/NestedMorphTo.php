@@ -29,7 +29,11 @@ class NestedMorphTo implements ArgResolver
                 $this->morphTypeValue($connectArgsArguments['type']->value),
             );
             $id = $connectArgsArguments['id']->value;
-            NestedBelongsTo::assertConnectable($morphToModel->newQuery()->whereKey($id), $id);
+            NestedBelongsTo::assertConnectable(
+                $morphToModel,
+                $morphToModel->getQualifiedKeyName(),
+                $id,
+            );
 
             $morphToModel->setAttribute($morphToModel->getKeyName(), $id);
 
