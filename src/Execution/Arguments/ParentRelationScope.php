@@ -67,7 +67,8 @@ class ParentRelationScope
             return $related->whereIn($related->getKeyName(), $ids)->get();
         }
 
-        $models = (clone $relation)->whereKey($ids)->get();
+        // Duplicate pivot rows return a model more than once
+        $models = (clone $relation)->whereKey($ids)->get()->unique();
 
         $comparableIDs = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true)
             ? array_map('intval', $ids)

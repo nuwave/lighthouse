@@ -1441,4 +1441,37 @@ final class BelongsToManyTest extends DBTestCase
 
         $this->assertNull(User::find($user->id));
     }
+
+    public function testDeleteBelongsToManyWithDuplicatePivotRowsDeletesOnceWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $role = factory(Role::class)->create();
+        $user = factory(User::class)->create();
+        $role->users()->attach($user);
+        $role->users()->attach($user);
+
+        $deletedCount = 0;
+        User::deleted(static function () use (&$deletedCount): void {
+            ++$deletedCount;
+        });
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($roleID: ID!, $userID: ID!) {
+            updateRole(input: {
+                id: $roleID
+                users: {
+                    delete: [$userID]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'roleID' => $role->id,
+            'userID' => $user->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(1, $deletedCount);
+    }
 }
