@@ -29,7 +29,11 @@ use Nuwave\Lighthouse\Support\Utils;
  * - leveraging lazy instantiation of schema types
  *
  * @phpstan-type ClassNameToObjectTypeName array<class-string, list<string>>
- * @phpstan-type RootTypes array{Query: string, Mutation?: string, Subscription?: string}
+ * @phpstan-type RootTypes array{
+ *     Query: string,
+ *     Mutation?: string,
+ *     Subscription?: string,
+ * }
  * @phpstan-type SerializableDocumentAST array{
  *     types: array<int, array<string, mixed>>,
  *     directives: array<int, array<string, mixed>>,
