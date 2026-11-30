@@ -1,15 +1,18 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
 
-class BelongsToTest extends DBTestCase
+final class BelongsToTest extends DBTestCase
 {
-    protected $schema = /** @lang GraphQL */ '
+    protected string $schema = /** @lang GraphQL */ <<<'GRAPHQL'
     type Task {
         id: ID!
         name: String!
@@ -78,13 +81,14 @@ class BelongsToTest extends DBTestCase
         disconnect: Boolean
         delete: Boolean
     }
-    ' . self::PLACEHOLDER_QUERY;
+    GRAPHQL . self::PLACEHOLDER_QUERY;
 
     public function testCreateAndConnectWithBelongsTo(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -99,7 +103,7 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'createTask' => [
                     'id' => '1',
@@ -133,7 +137,7 @@ class BelongsToTest extends DBTestCase
 
     public function testBelongsToExplicitNullHasNoEffect(): void
     {
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -146,7 +150,7 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'createTask' => [
                     'id' => '1',
@@ -159,9 +163,10 @@ class BelongsToTest extends DBTestCase
 
     public function testUpsertUsingCreateAndConnectWithBelongsTo(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -177,7 +182,7 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -192,9 +197,10 @@ class BelongsToTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -215,7 +221,7 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -228,7 +234,7 @@ class BelongsToTest extends DBTestCase
 
     public function testCreateWithNewBelongsTo(): void
     {
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -245,7 +251,7 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'createTask' => [
                     'id' => '1',
@@ -260,7 +266,7 @@ class BelongsToTest extends DBTestCase
 
     public function testUpsertWithNewBelongsTo(): void
     {
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -278,7 +284,7 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'createTask' => [
                     'id' => '1',
@@ -291,7 +297,7 @@ class BelongsToTest extends DBTestCase
         ]);
     }
 
-    public function testUpsertBelongsToWithoutId(): void
+    public function testUpsertBelongsToWithoutID(): void
     {
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
@@ -310,8 +316,40 @@ class BelongsToTest extends DBTestCase
                 }
             }
         }
-GRAPHQL
-        )->assertJson([
+        GRAPHQL)->assertJson([
+            'data' => [
+                'upsertTask' => [
+                    'id' => '1',
+                    'name' => 'foo',
+                    'user' => [
+                        'id' => '1',
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    public function testUpsertBelongsToWithIDNull(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            upsertTask(input: {
+                name: "foo"
+                user: {
+                    upsert: {
+                        id: null
+                        name: "New User"
+                    }
+                }
+            }) {
+                id
+                name
+                user {
+                    id
+                }
+            }
+        }
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -326,7 +364,7 @@ GRAPHQL
 
     public function testUpsertUsingCreateWithNewBelongsTo(): void
     {
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -344,7 +382,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -359,7 +397,7 @@ GRAPHQL
 
     public function testUpsertUsingCreateWithNewUpsertBelongsTo(): void
     {
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -378,7 +416,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -393,11 +431,12 @@ GRAPHQL
 
     public function testCreateAndUpdateBelongsTo(): void
     {
-        factory(User::class)->create([
-            'name' => 'foo',
-        ]);
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->name = 'foo';
+        $user->save();
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -416,7 +455,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'createTask' => [
                     'id' => '1',
@@ -432,11 +471,12 @@ GRAPHQL
 
     public function testUpsertUsingCreateAndUpdateBelongsTo(): void
     {
-        factory(User::class)->create([
-            'name' => 'foo',
-        ]);
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->name = 'foo';
+        $user->save();
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -456,7 +496,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -470,13 +510,128 @@ GRAPHQL
         ]);
     }
 
-    public function testUpsertUsingCreateAndUpdateUsingUpsertBelongsTo(): void
+    /** @see https://github.com/nuwave/lighthouse/pull/2570 */
+    public function testSavesOnlyOnceWithMultipleBelongsTo(): void
     {
-        factory(User::class)->create([
-            'name' => 'foo',
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updateUser(input: UpdateUserInput! @spread): User! @update
+        }
+
+        type User {
+            id: ID!
+            name: String!
+            company: Company
+            team: Team
+        }
+
+        type Company {
+            id: ID!
+            name: String!
+        }
+
+        type Team {
+            id: ID!
+            name: String!
+        }
+
+        input UpdateUserInput {
+            id: ID!
+            name: String!
+            company: UpdateCompanyBelongsTo
+            team: UpdateTeamBelongsTo
+        }
+
+        input UpdateCompanyBelongsTo {
+            update: UpdateCompanyInput
+        }
+
+        input UpdateCompanyInput {
+            id: ID!
+            name: String!
+        }
+
+        input UpdateTeamBelongsTo {
+            update: UpdateTeamInput
+        }
+
+        input UpdateTeamInput {
+            id: ID!
+            name: String!
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->name = 'foo';
+        $user->company()->dissociate();
+        $user->team()->dissociate();
+        $user->save();
+
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateUser(input: {
+                id: 1
+                name: "user"
+                company: {
+                    update: {
+                        id: 1
+                        name: "company"
+                    }
+                }
+                team: {
+                    update: {
+                        id: 1
+                        name: "team"
+                    }
+                }
+            }) {
+                id
+                name
+                company {
+                    id
+                    name
+                }
+                team {
+                    id
+                    name
+                }
+            }
+        }
+        GRAPHQL)->assertJson([
+            'data' => [
+                'updateUser' => [
+                    'id' => '1',
+                    'name' => 'user',
+                    'company' => [
+                        'id' => '1',
+                        'name' => 'company',
+                    ],
+                    'team' => [
+                        'id' => '1',
+                        'name' => 'team',
+                    ],
+                ],
+            ],
         ]);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $updateUsersQueries = array_filter($queries, static fn (string $sql): bool => str_starts_with($sql, 'update `users`'));
+        $this->assertCount(1, $updateUsersQueries);
+    }
+
+    public function testUpsertUsingCreateAndUpdateUsingUpsertBelongsTo(): void
+    {
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->name = 'foo';
+        $user->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -496,7 +651,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -510,29 +665,25 @@ GRAPHQL
         ]);
     }
 
-    /**
-     * @return array<array<string, string>>
-     */
-    public function existingModelMutations(): array
+    /** @return iterable<array{string}> */
+    public static function existingModelMutations(): iterable
     {
-        return [
-            ['Update action' => 'update'],
-            ['Upsert action' => 'upsert'],
-        ];
+        yield 'Update action' => ['update'];
+        yield 'Upsert action' => ['upsert'];
     }
 
-    /**
-     * @dataProvider existingModelMutations
-     */
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
     public function testUpdateAndDisconnectBelongsTo(string $action): void
     {
-        /** @var \Tests\Utils\Models\Task $task */
         $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
         $task->user()->create();
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            ${action}Task(input: {
+            {$action}Task(input: {
                 id: 1
                 name: "foo"
                 user: {
@@ -546,10 +697,10 @@ GRAPHQL
                 }
             }
         }
-GRAPHQL
+        GRAPHQL,
         )->assertJson([
             'data' => [
-                "${action}Task" => [
+                "{$action}Task" => [
                     'id' => '1',
                     'name' => 'foo',
                     'user' => null,
@@ -559,24 +710,24 @@ GRAPHQL
 
         $this->assertNotNull(
             User::find(1),
-            'Must not delete the second model.'
+            'Must not delete the second model.',
         );
 
-        /** @var \Tests\Utils\Models\Task $task */
-        $task = Task::findOrFail(1);
+        $task = Task::query()->findOrFail(1);
         $this->assertNull($task->user, 'Must disconnect the parent relationship.');
     }
 
     public function testCreateUsingUpsertAndDisconnectBelongsTo(): void
     {
-        /** @var \Tests\Utils\Models\User $user */
         $user = factory(User::class)->create();
-        /** @var \Tests\Utils\Models\Task $task */
-        $task = $user->tasks()->save(
-            factory(Task::class)->make()
-        );
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->user()->associate($user);
+        $task->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -592,7 +743,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -604,31 +755,31 @@ GRAPHQL
 
         $this->assertTrue(
             User::findOrFail($user->id)->exists,
-            'Must not delete the second model.'
+            'Must not delete the second model.',
         );
 
         $task->refresh();
         $this->assertNull(
             $task->user_id,
-            'Must disconnect the parent relationship.'
+            'Must disconnect the parent relationship.',
         );
     }
 
-    /**
-     * @dataProvider existingModelMutations
-     */
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
     public function testUpdateAndDeleteBelongsTo(string $action): void
     {
-        /** @var \Tests\Utils\Models\User $user */
         $user = factory(User::class)->create();
-        /** @var \Tests\Utils\Models\Task $task */
-        $task = $user->tasks()->save(
-            factory(Task::class)->make()
-        );
+        $this->assertInstanceOf(User::class, $user);
+
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->user()->associate($user);
+        $task->save();
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            ${action}Task(input: {
+            {$action}Task(input: {
                 id: 1
                 name: "foo"
                 user: {
@@ -642,10 +793,10 @@ GRAPHQL
                 }
             }
         }
-GRAPHQL
+        GRAPHQL,
         )->assertJson([
             'data' => [
-                "${action}Task" => [
+                "{$action}Task" => [
                     'id' => '1',
                     'name' => 'foo',
                     'user' => null,
@@ -655,21 +806,22 @@ GRAPHQL
 
         $this->assertNull(
             User::find($user->id),
-            'This model should be deleted.'
+            'This model should be deleted.',
         );
 
         $task->refresh();
         $this->assertNull(
             $task->user_id,
-            'Must disconnect the parent relationship.'
+            'Must disconnect the parent relationship.',
         );
     }
 
     public function testCreateUsingUpsertAndDeleteBelongsTo(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -685,7 +837,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertTask' => [
                     'id' => '1',
@@ -697,30 +849,30 @@ GRAPHQL
 
         $this->assertNotNull(
             User::find(1),
-            'This model should NOT be deleted.'
+            'This model should NOT be deleted.',
         );
 
         $this->assertNull(
             Task::findOrFail(1)->user,
-            'Must disconnect the parent relationship.'
+            'Must disconnect the parent relationship.',
         );
     }
 
-    /**
-     * @dataProvider existingModelMutations
-     */
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
     public function testDoesNotDeleteOrDisconnectOnFalsyValues(string $action): void
     {
-        /** @var \Tests\Utils\Models\User $user */
         $user = factory(User::class)->create();
-        /** @var \Tests\Utils\Models\Task $task */
-        $task = $user->tasks()->save(
-            factory(Task::class)->make()
-        );
+        $this->assertInstanceOf(User::class, $user);
+
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->user()->associate($user);
+        $task->save();
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            ${action}Task(input: {
+            {$action}Task(input: {
                 id: 1
                 name: "foo"
                 user: {
@@ -735,10 +887,10 @@ GRAPHQL
                 }
             }
         }
-GRAPHQL
+        GRAPHQL,
         )->assertJson([
             'data' => [
-                "${action}Task" => [
+                "{$action}Task" => [
                     'id' => '1',
                     'name' => 'foo',
                     'user' => [
@@ -756,13 +908,13 @@ GRAPHQL
         $this->assertSame(
             $user->id,
             $taskUser->id,
-            'The parent relationship remains untouched.'
+            'The parent relationship remains untouched.',
         );
     }
 
     public function testUpsertAcrossTwoNestedBelongsToRelations(): void
     {
-        $this->schema = /** @lang GraphQL */ '
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type User {
             name: String!
             roles: [Role!] @belongsToMany
@@ -796,9 +948,9 @@ GRAPHQL
         input UpsertRoleInput {
             name: String!
         }
-        ' . self::PLACEHOLDER_QUERY;
+        GRAPHQL . self::PLACEHOLDER_QUERY;
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUser(input: {
                 name: "foo"
@@ -818,7 +970,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertUser' => [
                     'name' => 'foo',
@@ -834,7 +986,7 @@ GRAPHQL
 
     public function testUpsertAcrossTwoNestedBelongsToRelationsAndOverrideExistingModel(): void
     {
-        $this->schema = /** @lang GraphQL */ '
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type User {
             id: ID!
             name: String!
@@ -878,10 +1030,10 @@ GRAPHQL
         input UpsertRoleUsersRelation {
             sync: [ID!]
         }
-        ' . self::PLACEHOLDER_QUERY;
+        GRAPHQL . self::PLACEHOLDER_QUERY;
 
         // Create the first User with a Role.
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUser(input: {
                 name: "foo"
@@ -903,7 +1055,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertUser' => [
                     'id' => '1',
@@ -919,13 +1071,14 @@ GRAPHQL
         ]);
 
         // The first User has the first Role.
-        $role = Role::firstOrFail();
-        $this->assertEquals([1], $role->users()->pluck('users.id')->toArray());
+        $role = Role::query()->firstOrFail();
+        $this->assertSame([1], $role->users()->pluck('users.id')->toArray());
 
         // Create another User.
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUser(input: {
                 id: "1"
@@ -953,7 +1106,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'upsertUser' => [
                     'id' => '1',
@@ -963,12 +1116,12 @@ GRAPHQL
             ],
         ]);
 
-        $this->assertEquals([2], $role->users()->pluck('users.id')->toArray());
+        $this->assertSame([2], $role->users()->pluck('users.id')->toArray());
     }
 
     public function testCreateMultipleBelongsToThatDontExistYet(): void
     {
-        $this->schema = /** @lang GraphQL */ '
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type RoleUserPivot {
             id: ID!
             user: User!
@@ -1014,9 +1167,9 @@ GRAPHQL
             id: ID!
             name: String!
         }
-        ' . self::PLACEHOLDER_QUERY;
+        GRAPHQL . self::PLACEHOLDER_QUERY;
 
-        $this->graphQL(/** @lang GraphQL */ '
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createRoleUser(input: {
                 id: "1"
@@ -1044,7 +1197,7 @@ GRAPHQL
                 }
             }
         }
-        ')->assertJson([
+        GRAPHQL)->assertJson([
             'data' => [
                 'createRoleUser' => [
                     'id' => '1',
@@ -1063,7 +1216,7 @@ GRAPHQL
 
     public function testCreateMultipleBelongsToThatDontExistYetWithExistingRecords(): void
     {
-        $this->schema = /** @lang GraphQL */ '
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type RoleUserPivot {
             id: ID!
             meta: String
@@ -1111,9 +1264,9 @@ GRAPHQL
             id: ID
             name: String!
         }
-        ' . self::PLACEHOLDER_QUERY;
+        GRAPHQL . self::PLACEHOLDER_QUERY;
 
-        $query = /** @lang GraphQL */ '
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createRoleUser(input: {
                 meta: "asdf"
@@ -1139,7 +1292,8 @@ GRAPHQL
                     name
                 }
             }
-        }';
+        }
+        GRAPHQL;
 
         // This must first create a user, then a role, then attach them to the pivot
         $this->graphQL($query)->assertJson([

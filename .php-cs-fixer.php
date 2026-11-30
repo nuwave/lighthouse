@@ -1,12 +1,31 @@
 <?php declare(strict_types=1);
 
-use function MLL\PhpCsFixerConfig\config;
-
 $finder = PhpCsFixer\Finder::create()
-    ->notPath('vendor')
     ->in(__DIR__)
     ->name('*.php')
-    ->ignoreDotFiles(true)
-    ->ignoreVCS(true);
+    ->notPath('src/Tracing/FederatedTracing/Proto')
+    ->ignoreDotFiles(false)
+    ->ignoreVCS(true)
+    ->ignoreVCSIgnored(true);
 
-return config($finder);
+return MLL\PhpCsFixerConfig\risky($finder, [
+    'general_phpdoc_annotation_remove' => [
+        'annotations' => [
+            'throws',
+        ],
+    ],
+    'trailing_comma_in_multiline' => [
+        'elements' => [
+            'arguments',
+            'arrays',
+            'match',
+            'parameters',
+        ],
+    ],
+    'fully_qualified_strict_types' => [
+        'phpdoc_tags' => [],
+    ],
+    'Laravel/laravel_phpdoc_alignment' => true,
+])->registerCustomFixers([
+    new Tests\LaravelPhpdocAlignmentFixer(),
+]);

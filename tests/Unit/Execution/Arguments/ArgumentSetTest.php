@@ -1,16 +1,15 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Tests\Unit\Execution\Arguments;
 
-use GraphQL\Language\Parser;
+use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\Arguments\Argument;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSet;
-use Nuwave\Lighthouse\Schema\Directives\RenameDirective;
 use Tests\TestCase;
 
-class ArgumentSetTest extends TestCase
+final class ArgumentSetTest extends TestCase
 {
-    public function testHasArgument(): void
+    public function testHas(): void
     {
         $set = new ArgumentSet();
 
@@ -31,6 +30,27 @@ class ArgumentSetTest extends TestCase
         $this->assertTrue($set->has('foo'));
     }
 
+    public function testExists(): void
+    {
+        $set = new ArgumentSet();
+
+        $this->assertFalse($set->exists('foo'));
+
+        $set->arguments['foo'] = new Argument();
+        $this->assertTrue($set->exists('foo'));
+
+        $arg = new Argument();
+        $arg->value = null;
+        $set->arguments['foo'] = $arg;
+        $this->assertTrue($set->exists('foo'));
+
+        $arg->value = false;
+        $this->assertTrue($set->exists('foo'));
+
+        $arg->value = 'foobar';
+        $this->assertTrue($set->exists('foo'));
+    }
+
     public function testSingleFieldToArray(): void
     {
         $foo = new Argument();
@@ -44,7 +64,7 @@ class ArgumentSetTest extends TestCase
             [
                 'foo' => $fooValue,
             ],
-            $argumentSet->toArray()
+            $argumentSet->toArray(),
         );
     }
 
@@ -69,7 +89,7 @@ class ArgumentSetTest extends TestCase
                     'foo' => $fooValue,
                 ],
             ],
-            $argumentSet->toArray()
+            $argumentSet->toArray(),
         );
     }
 
@@ -99,7 +119,7 @@ class ArgumentSetTest extends TestCase
                     ],
                 ],
             ],
-            $argumentSet->toArray()
+            $argumentSet->toArray(),
         );
     }
 
@@ -108,7 +128,11 @@ class ArgumentSetTest extends TestCase
         $set = new ArgumentSet();
         $set->addValue('foo', 42);
 
-        $this->assertSame(42, $set->arguments['foo']->value);
+        $argument = $set->arguments['foo'];
+        $this->assertSame(42, $argument->value);
+        $this->assertNull($argument->type);
+        $this->assertEmpty($argument->directives);
+        $this->assertNull($argument->resolver);
     }
 
     public function testAddValueDeep(): void
@@ -116,72 +140,168 @@ class ArgumentSetTest extends TestCase
         $set = new ArgumentSet();
         $set->addValue('foo.bar', 42);
 
-        $foo = $set->arguments['foo']->value;
+        $foo = $set->arguments['foo'];
+        $this->assertNull($foo->type);
+        $this->assertEmpty($foo->directives);
+        $this->assertNull($foo->resolver);
 
-        $this->assertSame(42, $foo->arguments['bar']->value);
+        $fooValue = $foo->value;
+        $this->assertInstanceOf(ArgumentSet::class, $fooValue);
+
+        $bar = $fooValue->arguments['bar'];
+        $this->assertSame(42, $bar->value);
+        $this->assertNull($bar->type);
+        $this->assertEmpty($bar->directives);
+        $this->assertNull($bar->resolver);
     }
 
-    public function testRenameInput(): void
+    public function testAddValueWithWildcardInjectsIntoEachListElement(): void
     {
-        $firstName = new Argument();
-        $firstName->value = 'Michael';
-        $firstName->directives = collect([$this->makeRenameDirective('first_name')]);
+        $set = new ArgumentSet();
+        $set->arguments['create'] = $this->listOfArgumentSets(
+            $this->argumentSetWithSibling('a'),
+            $this->argumentSetWithSibling('b'),
+        );
+
+        $set->addValue('create.*.user_id', 123);
+
+        $create = $set->arguments['create']->value;
+        $this->assertSame(123, $create[0]->arguments['user_id']->value);
+        $this->assertSame('a', $create[0]->arguments['sibling']->value);
+        $this->assertSame(123, $create[1]->arguments['user_id']->value);
+        $this->assertSame('b', $create[1]->arguments['sibling']->value);
+    }
+
+    public function testAddValueWithWildcardSkipsWhenListArgumentIsMissing(): void
+    {
+        $set = new ArgumentSet();
+        $set->addValue('create.*.user_id', 123);
+
+        $this->assertFalse($set->exists('create'));
+    }
+
+    public function testAddValueWithWildcardSkipsWhenNestedContainerIsMissing(): void
+    {
+        $set = new ArgumentSet();
+        $set->addValue('tasks.create.*.user_id', 123);
+
+        // The intermediary `tasks` input is created like plain dot notation would.
+        // Nothing is injected, because the client never provided `create`.
+        $this->assertTrue($set->exists('tasks'));
+
+        $tasks = $set->arguments['tasks']->value;
+        $this->assertInstanceOf(ArgumentSet::class, $tasks);
+        $this->assertFalse($tasks->exists('create'));
+    }
+
+    public function testAddValueWithWildcardSkipsWhenListIsEmpty(): void
+    {
+        $set = new ArgumentSet();
+        $set->arguments['create'] = $this->listOfArgumentSets();
+
+        $set->addValue('create.*.user_id', 123);
+
+        $this->assertSame([], $set->arguments['create']->value);
+    }
+
+    public function testAddValueWithWildcardDoesNotOverwriteUnrelatedFalsyValues(): void
+    {
+        $element = $this->argumentSetWithSibling(false);
+
+        $set = new ArgumentSet();
+        $set->arguments['create'] = $this->listOfArgumentSets($element);
+
+        $set->addValue('create.*.user_id', 123);
+
+        $create = $set->arguments['create']->value;
+        $this->assertSame(123, $create[0]->arguments['user_id']->value);
+        $this->assertFalse($create[0]->arguments['sibling']->value);
+    }
+
+    public function testAddValueWithWildcardThrowsWhenValueIsNotAList(): void
+    {
+        $set = new ArgumentSet();
+        $create = new Argument();
+        $create->value = 'not-a-list';
+        $set->arguments['create'] = $create;
+
+        $this->expectException(DefinitionException::class);
+        $set->addValue('create.*.user_id', 123);
+    }
+
+    public function testAddValueWithWildcardThrowsWhenListElementIsNotAnArgumentSet(): void
+    {
+        $set = new ArgumentSet();
+        $create = new Argument();
+        $create->value = ['not-an-argument-set'];
+        $set->arguments['create'] = $create;
+
+        $this->expectException(DefinitionException::class);
+        $set->addValue('create.*.user_id', 123);
+    }
+
+    public function testAddValueWithWildcardThrowsWhenUsedAsFinalPathSegment(): void
+    {
+        $set = new ArgumentSet();
+        $set->arguments['create'] = $this->listOfArgumentSets($this->argumentSetWithSibling('a'));
+
+        $this->expectException(DefinitionException::class);
+        $set->addValue('create.*', 123);
+    }
+
+    public function testAddValueWithWildcardThrowsWhenUsedAsFinalPathSegmentAndArgumentIsOmitted(): void
+    {
+        $set = new ArgumentSet();
+
+        $this->expectException(DefinitionException::class);
+        $set->addValue('create.*', 123);
+    }
+
+    public function testAddValueWithWildcardThrowsWhenUsedAsOnlyPathSegment(): void
+    {
+        $set = new ArgumentSet();
+
+        $this->expectException(DefinitionException::class);
+        $set->addValue('*', 123);
+    }
+
+    public function testAddValueWithWildcardThrowsWhenUsedAsFirstPathSegment(): void
+    {
+        $set = new ArgumentSet();
+
+        $this->expectException(DefinitionException::class);
+        $set->addValue('*.user_id', 123);
+    }
+
+    public function testAddValueWithWildcardSkipsWhenListIsNull(): void
+    {
+        $set = new ArgumentSet();
+        $create = new Argument();
+        $create->value = null;
+        $set->arguments['create'] = $create;
+
+        $set->addValue('create.*.user_id', 123);
+
+        $this->assertNull($set->arguments['create']->value);
+    }
+
+    /** Build a list element that already carries an unrelated argument, to prove injection leaves it untouched. */
+    private function argumentSetWithSibling(mixed $value): ArgumentSet
+    {
+        $sibling = new Argument();
+        $sibling->value = $value;
 
         $argumentSet = new ArgumentSet();
-        $argumentSet->arguments = [
-            'firstName' => $firstName,
-        ];
+        $argumentSet->arguments['sibling'] = $sibling;
 
-        $renamedSet = $argumentSet->rename();
-
-        $this->assertSame(
-            [
-                'first_name' => $firstName,
-            ],
-            $renamedSet->arguments
-        );
+        return $argumentSet;
     }
 
-    public function testRenameNested(): void
+    private function listOfArgumentSets(ArgumentSet ...$argumentSets): Argument
     {
-        $secondLevelArg = new Argument();
-        $secondLevelArg->value = 'Michael';
-        $secondLevelArg->directives = collect([$this->makeRenameDirective('second_internal')]);
+        $argument = new Argument();
+        $argument->value = $argumentSets;
 
-        $secondLevelSet = new ArgumentSet();
-        $secondLevelSet->arguments = [
-            'secondExternal' => $secondLevelArg,
-        ];
-
-        $firstLevelArg = new Argument();
-        $firstLevelArg->value = $secondLevelSet;
-        $firstLevelArg->directives = collect([$this->makeRenameDirective('first_internal')]);
-
-        $firstLevelSet = new ArgumentSet();
-        $firstLevelSet->arguments = [
-            'firstExternal' => $firstLevelArg,
-        ];
-
-        $renamedFirstLevel = $firstLevelSet->rename();
-
-        $renamedSecondLevel = $renamedFirstLevel->arguments['first_internal']->value;
-        $this->assertSame(
-            [
-                'second_internal' => $secondLevelArg,
-            ],
-            $renamedSecondLevel->arguments
-        );
-    }
-
-    protected function makeRenameDirective(string $attribute): RenameDirective
-    {
-        $renameDirective = new RenameDirective();
-        $renameDirective->hydrate(
-            Parser::constDirective(/** @lang GraphQL */ "@rename(attribute: \"$attribute\")"),
-            // We require some placeholder for the directive definition to sit on
-            Parser::fieldDefinition(/** @lang GraphQL */ 'placeholder: ID')
-        );
-
-        return $renameDirective;
+        return $argument;
     }
 }

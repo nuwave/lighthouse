@@ -1,16 +1,18 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\Schema\Directives;
 
 use GraphQL\Language\AST\FieldDefinitionNode;
+use GraphQL\Language\AST\InterfaceTypeDefinitionNode;
 use GraphQL\Language\AST\ObjectTypeDefinitionNode;
-use GraphQL\Type\Definition\ResolveInfo;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\ModelsLoader\CountModelsLoader;
 use Nuwave\Lighthouse\Execution\ModelsLoader\ModelsLoader;
+use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\RootType;
 use Nuwave\Lighthouse\Support\Contracts\FieldManipulator;
+use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 
 class WithCountDirective extends WithRelationDirective implements FieldManipulator
 {
@@ -20,9 +22,9 @@ class WithCountDirective extends WithRelationDirective implements FieldManipulat
 """
 Eager-load the count of an Eloquent relation if the field is queried.
 
-Note that this does not return a value for the field, the count is simply
-prefetched, assuming it is used to compute the field value. Use `@count`
-if the field should simply return the relation count.
+This does not return a value for the field.
+It only prefetches the count, assuming the field value is computed from it.
+Use `@count` to return the relation count as the field value.
 """
 directive @withCount(
   """
@@ -38,7 +40,7 @@ directive @withCount(
 GRAPHQL;
     }
 
-    public function manipulateFieldDefinition(DocumentAST &$documentAST, FieldDefinitionNode &$fieldDefinition, ObjectTypeDefinitionNode &$parentType)
+    public function manipulateFieldDefinition(DocumentAST &$documentAST, FieldDefinitionNode &$fieldDefinition, ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType): void
     {
         if (RootType::isRootType($parentType->name->value)) {
             throw new DefinitionException("Can not use @{$this->name()} on fields of a root type.");
@@ -51,13 +53,15 @@ GRAPHQL;
     }
 
     /**
+     * @param  array<string, mixed>  $args
+     *
      * @return CountModelsLoader
      */
-    protected function relationLoader(ResolveInfo $resolveInfo): ModelsLoader
+    protected function modelsLoader(mixed $parent, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): ModelsLoader
     {
         return new CountModelsLoader(
             $this->relation(),
-            $this->makeBuilderDecorator($resolveInfo)
+            $this->makeBuilderDecorator($parent, $args, $context, $resolveInfo),
         );
     }
 }

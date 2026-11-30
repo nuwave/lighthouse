@@ -1,4 +1,4 @@
-<?php
+<?php declare(strict_types=1);
 
 namespace Nuwave\Lighthouse\Execution\BatchLoader;
 
@@ -11,48 +11,39 @@ use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 class RelationBatchLoader
 {
     /**
-     * @var \Nuwave\Lighthouse\Execution\ModelsLoader\ModelsLoader
-     */
-    protected $modelsLoader;
-
-    /**
-     * Map from unique model keys to model instances.
+     * Map from object ids to model instances.
      *
-     * @var array<string, \Illuminate\Database\Eloquent\Model>
+     * The same row may be hydrated into multiple instances, e.g. through duplicate pivot rows.
+     * Each of them gets the relation, so they are not keyed by model key.
+     *
+     * @var array<int, \Illuminate\Database\Eloquent\Model>
      */
-    protected $parents = [];
+    protected array $parents = [];
 
     /**
      * Map from unique model keys to the results of batch loading.
      *
      * @var array<string, mixed>
      */
-    protected $results = [];
+    protected array $results = [];
 
-    /**
-     * Marks when the actual batch loading happened.
-     *
-     * @var bool
-     */
-    protected $hasResolved = false;
+    /** Marks when the actual batch loading happened. */
+    protected bool $hasResolved = false;
 
-    public function __construct(ModelsLoader $modelsLoader)
-    {
-        $this->modelsLoader = $modelsLoader;
-    }
+    public function __construct(
+        protected ModelsLoader $modelsLoader,
+    ) {}
 
     /**
      * Schedule loading a relation off of a concrete model.
      *
-     * This returns effectively a promise that will resolve to
-     * the result of loading the relation.
-     *
+     * This returns what is essentially a promise that resolves to the result of loading the relation.
      * As a side effect, the model will then hold the relation.
      */
     public function load(Model $model): Deferred
     {
         $modelKey = ModelKey::build($model);
-        $this->parents[$modelKey] = $model;
+        $this->parents[spl_object_id($model)] = $model;
 
         return new Deferred(function () use ($modelKey) {
             if (! $this->hasResolved) {
@@ -63,24 +54,18 @@ class RelationBatchLoader
         });
     }
 
-    public function resolve(): void
+    protected function resolve(): void
     {
         $parentModels = new EloquentCollection($this->parents);
 
         // Monomorphize the models to simplify eager loading relations onto them
         $parentsGroupedByClass = $parentModels->groupBy(
-            /**
-             * @return class-string<\Illuminate\Database\Eloquent\Model>
-             */
-            static function (Model $model): string {
-                return get_class($model);
-            },
-            true
+            /** @return class-string<\Illuminate\Database\Eloquent\Model> */
+            static fn (Model $model): string => $model::class,
+            true,
         );
 
         foreach ($parentsGroupedByClass as $parentsOfSameClass) {
-            // TODO remove when we update to Laravel 9 which has correct stubs
-            // @phpstan-ignore-next-line Parameter #1 $parents of method Nuwave\Lighthouse\Execution\ModelsLoader\ModelsLoader::load() expects Illuminate\Database\Eloquent\Collection, Illuminate\Support\Collection<(int|string), mixed> given.
             $this->modelsLoader->load($parentsOfSameClass);
         }
 
