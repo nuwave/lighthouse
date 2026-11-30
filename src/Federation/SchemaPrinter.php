@@ -16,7 +16,7 @@ class SchemaPrinter extends GraphQLSchemaPrinter
 {
     protected static function printSchemaDefinition(Schema $schema): string
     {
-        $result = (string) parent::printSchemaDefinition($schema);
+        $result = parent::printSchemaDefinition($schema) ?? '';
 
         $schemaExtensionDirectives = FederationHelper::schemaExtensionDirectives($schema);
         if ($schemaExtensionDirectives !== []) {
