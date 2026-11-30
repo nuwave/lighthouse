@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 use Laravel\Scout\Builder as ScoutBuilder;
+use Nuwave\Lighthouse\Exceptions\MissingRawVariableValuesException;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSet;
 use Nuwave\Lighthouse\Scout\ScoutEnhancer;
 use Nuwave\Lighthouse\Support\Contracts\ArgBuilderDirective;
@@ -31,7 +32,27 @@ class ResolveInfo extends BaseResolveInfo
             rootValue: $baseResolveInfo->rootValue,
             operation: $baseResolveInfo->operation,
             variableValues: $baseResolveInfo->variableValues,
+            rawVariableValues: $baseResolveInfo->rawVariableValues,
         );
+    }
+
+    /**
+     * The variables the operation declares, as the client provided them.
+     *
+     * @return array<string, mixed>
+     */
+    public function rawOperationVariables(): array
+    {
+        // TODO remove null check once webonyx/graphql-php makes ResolveInfo::$rawVariableValues non-optional
+        $rawVariableValues = $this->rawVariableValues
+            ?? throw new MissingRawVariableValuesException('Storing subscriptions and dispatching @async mutations requires ResolveInfo::$rawVariableValues, which was not set.');
+
+        $declaredVariableNames = [];
+        foreach ($this->operation->variableDefinitions as $variableDefinition) {
+            $declaredVariableNames[$variableDefinition->variable->name->value] = true;
+        }
+
+        return array_intersect_key($rawVariableValues, $declaredVariableNames);
     }
 
     /**

@@ -50,13 +50,14 @@ GRAPHQL;
             if ($root instanceof AsyncRoot) {
                 $resolver($root, $args, $context, $resolveInfo);
             } else {
+                $rawOperationVariables = $resolveInfo->rawOperationVariables();
                 $contextSerializer = Container::getInstance()->make(SerializesContext::class);
 
                 AsyncMutation::dispatch(
                     $contextSerializer->serialize($context),
                     $resolveInfo->fragments,
                     $resolveInfo->operation,
-                    $resolveInfo->variableValues,
+                    $rawOperationVariables,
                 )->onQueue($this->directiveArgValue('queue'));
             }
 
