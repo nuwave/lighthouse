@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use GraphQL\Error\Error;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
@@ -30,7 +31,10 @@ class NestedBelongsTo implements ArgResolver
 
         if ($args->has('connect')) {
             $id = $args->arguments['connect']->value;
-            $this->assertRelatedExists($id);
+            self::assertConnectable(
+                $this->relation->getRelated()->newQuery()->where($this->relation->getQualifiedOwnerKeyName(), $id),
+                $id,
+            );
             $this->relation->associate($id);
         }
 
@@ -55,15 +59,11 @@ class NestedBelongsTo implements ArgResolver
         self::disconnectOrDelete($this->relation, $args);
     }
 
-    protected function assertRelatedExists(mixed $id): void
+    /** @param  \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>  $query */
+    public static function assertConnectable(Builder $query, mixed $id): void
     {
-        $related = $this->relation->getRelated();
-
-        $exists = $related->newQuery()
-            ->where($this->relation->getQualifiedOwnerKeyName(), $id)
-            ->exists();
-        if (! $exists) {
-            throw new Error('Cannot connect non-existing ' . class_basename($related) . " {$id}.");
+        if (! $query->useWritePdo()->exists()) {
+            throw new Error('Cannot connect non-existing ' . class_basename($query->getModel()) . " {$id}.");
         }
     }
 
