@@ -9,6 +9,7 @@ use GraphQL\Language\AST\TypeDefinitionNode;
 use Nuwave\Lighthouse\Cache\CacheKeyDirective;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Schema\AST\ASTHelper;
+use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\RootType;
 
 class TypeValue
@@ -18,12 +19,18 @@ class TypeValue
 
     public function __construct(
         protected TypeDefinitionNode $typeDefinition,
+        public DocumentAST $documentAST,
     ) {}
 
     /** Get the name of the node. */
     public function getTypeDefinitionName(): string
     {
         return $this->getTypeDefinition()->getName()->value;
+    }
+
+    public function defaultRootTypeName(): ?string
+    {
+        return $this->documentAST->defaultRootTypeName($this->getTypeDefinitionName());
     }
 
     /** Get the underlying type definition. */
@@ -35,12 +42,12 @@ class TypeValue
     public function cacheKey(): ?string
     {
         if (! isset($this->cacheKey)) {
-            $typeName = $this->getTypeDefinitionName();
-
             // The Query type is exempt from requiring a cache key
-            if ($typeName === RootType::QUERY) {
+            if ($this->defaultRootTypeName() === RootType::QUERY) {
                 return null;
             }
+
+            $typeName = $this->getTypeDefinitionName();
 
             $typeDefinition = $this->typeDefinition;
             if (! $typeDefinition instanceof ObjectTypeDefinitionNode) {
