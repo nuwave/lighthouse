@@ -146,6 +146,13 @@ final class User extends Authenticatable
             ->select(['user_id', 'name']);
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<\Tests\Utils\Models\Task, $this> */
+    public function tasksOrUnassigned(): HasMany
+    {
+        return $this->hasMany(Task::class)
+            ->orWhereNull('tasks.user_id');
+    }
+
     /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\Tests\Utils\Models\Team, $this> */
     public function team(): BelongsTo
     {

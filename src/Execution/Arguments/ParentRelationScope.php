@@ -73,16 +73,16 @@ class ParentRelationScope
                 ->get();
         }
 
-        // Duplicate pivot rows return a model more than once
+        $comparableIDs = self::comparableIDs($relation, $ids);
+
         $models = self::relatedQuery($relation)
             ->whereKey($ids)
             ->get()
+            // An unbracketed orWhere() on the relation may match other models
+            ->filter(static fn (Model $related): bool => in_array($related->getKey(), $comparableIDs, true))
+            // Duplicate pivot rows return a model more than once
             ->unique();
 
-        $hasIntegerKey = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true);
-        $comparableIDs = $hasIntegerKey
-            ? array_map([self::class, 'digitsToInt'], $ids)
-            : $ids;
         $unrelatedIDs = array_intersect_key(
             $ids,
             array_diff($comparableIDs, $models->modelKeys()),
@@ -145,9 +145,11 @@ class ParentRelationScope
                 ->find($id);
         }
 
+        $comparableID = self::comparableIDs($relation, [$id])[0];
         $scopedModel = self::relatedQuery($relation)
             ->whereKey($id)
-            ->first();
+            ->get()
+            ->first(static fn (Model $related): bool => $related->getKey() === $comparableID);
 
         if (
             $scopedModel === null
@@ -205,6 +207,21 @@ class ParentRelationScope
             ->select(
                 $relation->getRelated()->qualifyColumn('*'),
             );
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>  $relation
+     * @param  array<mixed>  $ids
+     *
+     * @return array<mixed>
+     */
+    protected static function comparableIDs(Relation $relation, array $ids): array
+    {
+        $hasIntegerKey = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true);
+
+        return $hasIntegerKey
+            ? array_map([self::class, 'digitsToInt'], $ids)
+            : $ids;
     }
 
     protected static function digitsToInt(mixed $id): mixed

@@ -11,6 +11,31 @@ use Tests\Utils\Models\User;
 
 final class HasManyTest extends DBTestCase
 {
+    private const TASKS_OR_UNASSIGNED_SCHEMA = /** @lang GraphQL */ <<<'GRAPHQL'
+    type User {
+        id: ID!
+    }
+
+    type Mutation {
+        updateUser(input: UpdateUserInput! @spread): User @update
+    }
+
+    input UpdateUserInput {
+        id: ID!
+        tasksOrUnassigned: UpdateTasksOrUnassignedRelation
+    }
+
+    input UpdateTasksOrUnassignedRelation {
+        upsert: [UpsertTaskInput!]
+        delete: [ID!]
+    }
+
+    input UpsertTaskInput {
+        id: ID
+        name: String
+    }
+    GRAPHQL;
+
     protected string $schema = /** @lang GraphQL */ <<<'GRAPHQL'
     type Task {
         id: ID!
@@ -1191,6 +1216,75 @@ final class HasManyTest extends DBTestCase
 
         $task->refresh();
         $this->assertSame('updated', $task->name);
+    }
+
+    public function testDeleteHasManyThroughRelationWithOrWhereDeletesOnlyRequestedWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+        $this->schema = self::TASKS_OR_UNASSIGNED_SCHEMA . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $otherTask = factory(Task::class)->make();
+        $otherTask->user()->associate($user);
+        $otherTask->save();
+        $task = factory(Task::class)->make();
+        $task->user()->associate($user);
+        $task->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($userID: ID!, $taskID: ID!) {
+            updateUser(input: {
+                id: $userID
+                tasksOrUnassigned: {
+                    delete: [$taskID]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'userID' => $user->id,
+            'taskID' => $task->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertNull(Task::find($task->id));
+        $this->assertNotNull(Task::find($otherTask->id));
+    }
+
+    public function testUpsertHasManyThroughRelationWithOrWhereTouchesOnlyRequestedWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+        $this->schema = self::TASKS_OR_UNASSIGNED_SCHEMA . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $otherTask = factory(Task::class)->make();
+        $otherTask->name = 'other';
+        $otherTask->user()->associate($user);
+        $otherTask->save();
+        $task = factory(Task::class)->make();
+        $task->user()->associate($user);
+        $task->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($userID: ID!, $taskID: ID!) {
+            updateUser(input: {
+                id: $userID
+                tasksOrUnassigned: {
+                    upsert: [{ id: $taskID, name: "upserted" }]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'userID' => $user->id,
+            'taskID' => $task->id,
+        ])->assertGraphQLErrorFree();
+
+        $task->refresh();
+        $this->assertSame('upserted', $task->name);
+        $otherTask->refresh();
+        $this->assertSame('other', $otherTask->name);
     }
 
     public function testUpsertHasManyWithoutRelationFailsWhenScopedToParent(): void
