@@ -71,9 +71,16 @@ class NestedManyToMany implements ArgResolver
         }
 
         if ($args->has('disconnect')) {
-            $relation->detach(
+            $disconnectIDs = Arr::wrap(
                 $args->arguments['disconnect']->toPlain(),
             );
+
+            // @phpstan-ignore staticMethod.alreadyNarrowedType (the config option decides, not the relation type)
+            if (ParentRelationScope::applies($relation)) {
+                ParentRelationScope::findMany($relation, $disconnectIDs);
+            }
+
+            $relation->detach($disconnectIDs);
         }
     }
 

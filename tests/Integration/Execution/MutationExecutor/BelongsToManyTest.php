@@ -1474,4 +1474,32 @@ final class BelongsToManyTest extends DBTestCase
 
         $this->assertSame(1, $deletedCount);
     }
+
+    public function testDisconnectBelongsToManyWithOwnAndForeignIDsFailsWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $role = factory(Role::class)->create();
+        $user = factory(User::class)->create();
+        $role->users()->attach($user);
+        $otherUser = factory(User::class)->create();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($roleID: ID!, $userIDs: [ID!]!) {
+            updateRole(input: {
+                id: $roleID
+                users: {
+                    disconnect: $userIDs
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'roleID' => $role->id,
+            'userIDs' => [$user->id, $otherUser->id],
+        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUser->id]));
+
+        $this->assertCount(1, $role->users()->get());
+    }
 }
