@@ -31,7 +31,7 @@ class NestedOneToMany implements ArgResolver
         }
 
         if ($args->has('update')) {
-            $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation), $relation));
+            $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation), parentRelation: $relation));
 
             foreach ($args->arguments['update']->value as $childArgs) {
                 $updateModel($relation->make(), $childArgs);
