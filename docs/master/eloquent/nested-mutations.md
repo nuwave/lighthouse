@@ -290,6 +290,7 @@ input ConnectImageableInput {
 ```
 
 You can use `connect` to associate existing models.
+If no such model exists, the mutation fails with an error.
 
 ```graphql
 mutation {

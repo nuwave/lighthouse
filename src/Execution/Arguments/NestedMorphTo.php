@@ -2,6 +2,7 @@
 
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
+use GraphQL\Error\Error;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -28,10 +29,12 @@ class NestedMorphTo implements ArgResolver
             $morphToModel = $this->relation->createModelByType(
                 $this->morphTypeValue($connectArgsArguments['type']->value),
             );
-            $morphToModel->setAttribute(
-                $morphToModel->getKeyName(),
-                $connectArgsArguments['id']->value,
-            );
+            $id = $connectArgsArguments['id']->value;
+            if (! $morphToModel->newQuery()->whereKey($id)->exists()) {
+                throw new Error('Cannot connect non-existing ' . class_basename($morphToModel) . " {$id}.");
+            }
+
+            $morphToModel->setAttribute($morphToModel->getKeyName(), $id);
 
             $this->relation->associate($morphToModel);
         }
