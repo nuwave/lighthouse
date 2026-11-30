@@ -3,7 +3,6 @@
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use GraphQL\Error\Error;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
@@ -30,7 +29,9 @@ class NestedBelongsTo implements ArgResolver
         }
 
         if ($args->has('connect')) {
-            $this->relation->associate($this->findRelated($args->arguments['connect']->value));
+            $id = $args->arguments['connect']->value;
+            $this->assertRelatedExists($id);
+            $this->relation->associate($id);
         }
 
         if ($args->has('update')) {
@@ -54,14 +55,16 @@ class NestedBelongsTo implements ArgResolver
         self::disconnectOrDelete($this->relation, $args);
     }
 
-    protected function findRelated(mixed $id): Model
+    protected function assertRelatedExists(mixed $id): void
     {
         $related = $this->relation->getRelated();
 
-        return $related->newQuery()
+        $exists = $related->newQuery()
             ->where($this->relation->getQualifiedOwnerKeyName(), $id)
-            ->first()
-            ?? throw new Error('Cannot connect non-existing ' . class_basename($related) . " {$id}.");
+            ->exists();
+        if (! $exists) {
+            throw new Error('Cannot connect non-existing ' . class_basename($related) . " {$id}.");
+        }
     }
 
     /** @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation */
