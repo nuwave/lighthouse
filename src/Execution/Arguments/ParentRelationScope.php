@@ -69,7 +69,13 @@ class ParentRelationScope
 
         $models = (clone $relation)->whereKey($ids)->get();
 
-        $unrelatedIDs = array_diff($ids, $models->modelKeys());
+        $comparableIDs = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true)
+            ? array_map('intval', $ids)
+            : $ids;
+        $unrelatedIDs = array_intersect_key(
+            $ids,
+            array_diff($comparableIDs, $models->modelKeys()),
+        );
         if ($unrelatedIDs !== []) {
             throw new Error(self::unrelatedModel($unrelatedIDs));
         }
