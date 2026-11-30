@@ -165,7 +165,7 @@ final class SchemaCacheTest extends TestCase
 
     public function testReloadsCacheFileWhenItChangesWithOPcache(): void
     {
-        if (! extension_loaded('Zend OPcache') || ! filter_var(ini_get('opcache.enable_cli'), FILTER_VALIDATE_BOOL)) {
+        if (! extension_loaded('Zend OPcache') || ! filter_var(ini_get('opcache.enable_cli'), FILTER_VALIDATE_BOOLEAN)) {
             $this->markTestSkipped('Requires OPcache, e.g. run with -d opcache.enable_cli=1.');
         }
 
