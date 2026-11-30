@@ -243,15 +243,15 @@ final class SubscriptionTest extends TestCase
         ]);
     }
 
-    public function testStoresInputObjectVariableParsedToObjectUnchanged(): void
+    public function testStoresInputObjectVariableWithCustomParseValueUnchanged(): void
     {
         $typeRegistry = $this->app->make(TypeRegistry::class);
         $typeRegistry->register(new InputObjectType([
             'name' => 'PostSearch',
             'fields' => [
-                'title' => Type::string(),
+                'titles' => Type::listOf(Type::string()),
             ],
-            'parseValue' => static fn (array $fields): object => (object) $fields,
+            'parseValue' => static fn (array $fields): array => ['titles' => implode(',', $fields['titles'])],
         ]));
 
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
@@ -269,47 +269,7 @@ final class SubscriptionTest extends TestCase
         }
         GRAPHQL, [
             'search' => [
-                'title' => 'Foobar',
-            ],
-        ])->assertGraphQLErrorFree();
-
-        $cache = $this->app->make(CacheStorageManager::class);
-        $subscriber = $cache->subscribersByTopic('ON_POST_SEARCHED')->first();
-        $this->assertInstanceOf(Subscriber::class, $subscriber);
-
-        $this->assertEquals(
-            ['search' => (object) ['title' => 'Foobar']],
-            $subscriber->variables,
-        );
-    }
-
-    public function testStoresInputObjectVariableWithUnknownFieldsUnchanged(): void
-    {
-        $typeRegistry = $this->app->make(TypeRegistry::class);
-        $typeRegistry->register(new InputObjectType([
-            'name' => 'PostSearch',
-            'fields' => [
-                'title' => Type::string(),
-            ],
-            'parseValue' => static fn (array $fields): array => ['heading' => $fields['title']],
-        ]));
-
-        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
-        extend type Subscription {
-            onPostSearched(search: PostSearch!): Post
-                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
-        }
-        GRAPHQL;
-
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
-        subscription ($search: PostSearch!) {
-            onPostSearched(search: $search) {
-                title
-            }
-        }
-        GRAPHQL, [
-            'search' => [
-                'title' => 'Foobar',
+                'titles' => ['Foo', 'Bar'],
             ],
         ])->assertGraphQLErrorFree();
 
@@ -318,7 +278,7 @@ final class SubscriptionTest extends TestCase
         $this->assertInstanceOf(Subscriber::class, $subscriber);
 
         $this->assertSame(
-            ['search' => ['heading' => 'Foobar']],
+            ['search' => ['titles' => 'Foo,Bar']],
             $subscriber->variables,
         );
     }

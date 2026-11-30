@@ -180,17 +180,15 @@ class Subscriber
         }
 
         if ($type instanceof InputObjectType) {
-            // A custom parseValue() may return anything, which replays as before
-            if (! is_array($coercedValue)) {
+            // A custom parseValue() may reshape anything, which replays as before
+            if (isset($type->config['parseValue'])) {
                 return $coercedValue;
             }
 
             $replayableFields = [];
             foreach ($coercedValue as $fieldName => $fieldValue) {
-                $field = $type->findField($fieldName);
-                $replayableFields[$fieldName] = $field === null
-                    ? $fieldValue
-                    : $this->replayableValue($fieldValue, $field->getType());
+                $fieldType = $type->getField($fieldName)->getType();
+                $replayableFields[$fieldName] = $this->replayableValue($fieldValue, $fieldType);
             }
 
             return $replayableFields;
