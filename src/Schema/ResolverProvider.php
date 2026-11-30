@@ -19,7 +19,7 @@ class ResolverProvider implements ProvidesResolver
         $resolverClass = $this->findResolverClass($fieldValue, '__invoke');
 
         if ($resolverClass === null) {
-            $documentAST = $fieldValue->getParent()->getDocumentAST();
+            $documentAST = $fieldValue->getParent()->documentAST;
             if ($documentAST->isRootType($fieldValue->getParentName())) {
                 $this->throwMissingResolver($fieldValue);
             }
@@ -54,7 +54,7 @@ class ResolverProvider implements ProvidesResolver
     /** @return never */
     protected function throwMissingResolver(FieldValue $fieldValue): void
     {
-        $documentAST = $fieldValue->getParent()->getDocumentAST();
+        $documentAST = $fieldValue->getParent()->documentAST;
         $defaultRootTypeName = $documentAST->defaultRootTypeName($fieldValue->getParentName());
         assert($defaultRootTypeName !== null, 'only called for fields of root types');
         $parent = lcfirst($defaultRootTypeName);

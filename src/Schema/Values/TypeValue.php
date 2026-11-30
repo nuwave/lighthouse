@@ -19,13 +19,8 @@ class TypeValue
 
     public function __construct(
         protected TypeDefinitionNode $typeDefinition,
-        protected DocumentAST $documentAST,
+        public DocumentAST $documentAST,
     ) {}
-
-    public function getDocumentAST(): DocumentAST
-    {
-        return $this->documentAST;
-    }
 
     /** Get the name of the node. */
     public function getTypeDefinitionName(): string
@@ -45,7 +40,7 @@ class TypeValue
             $typeName = $this->getTypeDefinitionName();
 
             // The Query type is exempt from requiring a cache key
-            if ($typeName === $this->getDocumentAST()->rootTypes[RootType::QUERY]) {
+            if ($typeName === $this->documentAST->rootTypes[RootType::QUERY]) {
                 return null;
             }
 
