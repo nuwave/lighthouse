@@ -28,6 +28,11 @@ class SchemaBuilder
         );
     }
 
+    public function schemaHash(): string
+    {
+        return $this->astBuilder->documentAST()->hash;
+    }
+
     /** Build an executable schema from an AST. */
     protected function build(DocumentAST $documentAST): Schema
     {
@@ -40,8 +45,7 @@ class SchemaBuilder
         assert($query instanceof ObjectType);
         $config->setQuery($query);
 
-        // Mutation and Subscription are optional, so only add them
-        // if they are present in the schema
+        // Mutation and Subscription are optional, so only add them if they are present in the schema
         if (isset($documentAST->types[RootType::MUTATION])) {
             $mutation = $this->typeRegistry->get(RootType::MUTATION);
             assert($mutation instanceof ObjectType);
@@ -61,11 +65,16 @@ class SchemaBuilder
 
         // Enables introspection to list all types in the schema
         $config->setTypes(
-            /**
-             * @return array<string, \GraphQL\Type\Definition\Type>
-             */
+            /** @return array<string, \GraphQL\Type\Definition\Type> */
             fn (): array => $this->typeRegistry->possibleTypes(),
         );
+
+        // Passing scalar overrides explicitly keeps the first lookup of a built-in scalar from resolving the lazy types callable.
+        // That would eagerly build every type in the schema, see https://github.com/nuwave/lighthouse/issues/2771.
+        // TODO remove this check when the minimum version of webonyx/graphql-php includes the method
+        if (method_exists($config, 'setScalarOverrides')) { // @phpstan-ignore function.alreadyNarrowedType (backward compatibility with webonyx/graphql-php < 15.31)
+            $config->setScalarOverrides($this->typeRegistry->scalarOverrides());
+        }
 
         // There is no way to resolve directives lazily, so we convert them eagerly
         $directiveFactory = new DirectiveFactory(

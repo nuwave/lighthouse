@@ -13,12 +13,12 @@ class NestedManyToMany implements ArgResolver
     ) {}
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Model  $parent
+     * @param  \Illuminate\Database\Eloquent\Model  $model
      * @param  ArgumentSet  $args
      */
-    public function __invoke($parent, $args): void
+    public function __invoke($model, $args): void
     {
-        $relation = $parent->{$this->relationName}();
+        $relation = $model->{$this->relationName}();
         assert($relation instanceof BelongsToMany);
 
         if ($args->has('sync')) {
@@ -33,7 +33,29 @@ class NestedManyToMany implements ArgResolver
             );
         }
 
-        NestedOneToMany::createUpdateUpsert($args, $relation);
+        if ($args->has('create')) {
+            $saveModel = new ResolveNested(new SaveModel($relation));
+
+            foreach ($args->arguments['create']->value as $childArgs) {
+                $saveModel($relation->make(), $childArgs);
+            }
+        }
+
+        if ($args->has('update')) {
+            $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation)));
+
+            foreach ($args->arguments['update']->value as $childArgs) {
+                $updateModel($relation->make(), $childArgs);
+            }
+        }
+
+        if ($args->has('upsert')) {
+            $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation)));
+
+            foreach ($args->arguments['upsert']->value as $childArgs) {
+                $upsertModel($relation->make(), $childArgs);
+            }
+        }
 
         if ($args->has('delete')) {
             $ids = $args->arguments['delete']->toPlain();
@@ -58,9 +80,8 @@ class NestedManyToMany implements ArgResolver
     /**
      * Generate an array for passing into sync, syncWithoutDetaching or connect method.
      *
-     * Those functions natively have the capability of passing additional
-     * data to store in the pivot table. That array expects passing the id's
-     * as keys, so we transform the passed arguments to match that.
+     * Those functions can natively pass additional data for storage in the pivot table.
+     * That array expects passing the IDs as keys, so we transform the passed arguments to match that.
      *
      * @return array<mixed>
      */
@@ -72,8 +93,7 @@ class NestedManyToMany implements ArgResolver
             return [];
         }
 
-        // Since GraphQL inputs are monomorphic, we can just look at the first
-        // given value and can deduce the value of all given args.
+        // Since GraphQL inputs are monomorphic, we can look at the first given value for an argument and deduce the type of all values.
         $exemplaryValue = $values[0];
 
         // We assume that the values contain pivot information
@@ -87,7 +107,7 @@ class NestedManyToMany implements ArgResolver
             return $relationArray;
         }
 
-        // The default case is simply a flat array of IDs which we don't have to transform
+        // The default case is a flat array of IDs which we don't have to transform
         return $values;
     }
 }

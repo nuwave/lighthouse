@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
+use Nuwave\Lighthouse\Exceptions\ClientSafeModelNotFoundException;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\SoftDeletes\ForceDeleteDirective;
 use Nuwave\Lighthouse\SoftDeletes\RestoreDirective;
@@ -27,17 +28,23 @@ class CanFindDirective extends BaseCanDirective
 """
 Check a Laravel Policy to ensure the current user is authorized to access a field.
 
-Query for specific model instances to check the policy against, using primary key(s) from specified argument.
+Query for specific model instances to check the policy against, using the primary key(s) from the specified argument.
 """
 directive @canFind(
 {$commonArguments}
 
   """
-  Specify the name of the field argument that contains its primary key(s).
+  Specify the name of the field argument that contains the primary key(s).
 
   You may pass the string in dot notation to use nested inputs.
   """
   find: String!
+
+  """
+  Specify the class name of the model to use.
+  This is only needed when the default model detection does not work.
+  """
+  model: String
 
   """
   Should the query fail when the models of `find` were not found?
@@ -58,7 +65,7 @@ GRAPHQL;
             $authorize($model);
         }
 
-        return $resolver($root, $args, $context, $resolveInfo);
+        return null;
     }
 
     /**
@@ -109,7 +116,7 @@ GRAPHQL;
                 ? $enhancedBuilder->findOrFail($findValue)
                 : $enhancedBuilder->find($findValue);
         } catch (ModelNotFoundException $modelNotFoundException) {
-            throw new Error($modelNotFoundException->getMessage());
+            throw ClientSafeModelNotFoundException::fromLaravel($modelNotFoundException);
         }
 
         if ($modelOrModels instanceof Model) {

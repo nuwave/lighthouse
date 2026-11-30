@@ -34,8 +34,7 @@ directive @delete(
 
   """
   Specify the name of the relation on the parent model.
-  This is only needed when using this directive as a nested arg
-  resolver and if the name of the relation is not the arg name.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
   """
   relation: String
 
@@ -60,29 +59,27 @@ GRAPHQL;
     /**
      * Delete one or more related models.
      *
-     * @param  Model  $parent
+     * @param  Model  $model
      * @param  mixed|array<mixed>  $idOrIds
      */
-    public function __invoke($parent, $idOrIds): void
+    public function __invoke($model, $idOrIds): void
     {
         $relationName = $this->directiveArgValue(
             'relation',
             // Use the name of the argument if no explicit relation name is given
             $this->nodeName(),
         );
-        $relation = $parent->{$relationName}();
+        $relation = $model->{$relationName}();
         assert($relation instanceof Relation);
 
-        // Those types of relations may only have one related model attached to
-        // it, so we don't need to use an ID to know which model to delete.
+        // Those types of relations may only have one related model attached to it, so we don't need to use an ID to know which model to delete.
         $relationIsHasOneLike = $relation instanceof HasOne || $relation instanceof MorphOne;
         // This includes MorphTo, which is a subclass of BelongsTo
         $relationIsBelongsToLike = $relation instanceof BelongsTo;
 
         if ($relationIsHasOneLike || $relationIsBelongsToLike) {
-            assert($relation instanceof HasOne || $relation instanceof MorphOne || $relation instanceof BelongsTo);
-            // Only delete if the given value is truthy, since
-            // the client might use a variable and always pass the argument.
+            assert($relation instanceof HasOne || $relation instanceof MorphOne || $relation instanceof BelongsTo); // @phpstan-ignore instanceof.alwaysTrue, booleanOr.alwaysTrue
+            // Only delete if the given value is truthy, since the client might use a variable and always pass the argument.
             // Deleting when `false` is given seems wrong.
             if ($idOrIds) {
                 if ($relationIsBelongsToLike) {
@@ -93,9 +90,7 @@ GRAPHQL;
                 $relation->delete();
             }
         } else {
-            // @phpstan-ignore-next-line Relation&Builder mixin not recognized
             $related = $relation->make();
-            assert($related instanceof Model);
             $related::destroy($idOrIds);
         }
     }

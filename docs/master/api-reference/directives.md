@@ -131,8 +131,9 @@ directive @all(
 ) on FIELD_DEFINITION
 ```
 
-This assumes your model has the same name as the type you are returning and is defined
-in the default model namespace `App`. [You can change this configuration](../getting-started/configuration.md).
+This assumes your model has the same name as the returned type.
+It also assumes the model is in the default namespace `App`.
+[You can change this configuration](../getting-started/configuration.md).
 
 ```graphql
 type Query {
@@ -146,6 +147,30 @@ If you need to use a different model for a single field, you can pass a class na
 type Query {
   posts: [Post!]! @all(model: "App\\Blog\\BlogEntry")
 }
+```
+
+## @async
+
+```graphql
+"""
+Defer the execution of mutations to [queued jobs](https://laravel.com/docs/queues).
+
+This directive must only be used on fields of the root mutation type.
+When the field is executed, a `Nuwave\Lighthouse\Async\AsyncMutation` job is dispatched and the value `true` is returned.
+Thus, the field's return type must be `Boolean!`.
+
+Once a [queue worker](https://laravel.com/docs/queues#running-the-queue-worker) picks up the job, it executes the underlying field resolver.
+Errors that occur during execution are reported through the Laravel exception handler.
+The handlers in the `config/lighthouse.php` option `error_handlers` are not called.
+"""
+directive @async(
+  """
+  Name of the queue to dispatch the job on.
+  If not specified, jobs will be dispatched to the default queue.
+  See https://laravel.com/docs/queues#customizing-the-queue-and-connection.
+  """
+  queue: String
+) on FIELD_DEFINITION
 ```
 
 ## @auth
@@ -169,8 +194,7 @@ type Query {
 }
 ```
 
-If you need to use a guard besides the default to resolve the authenticated user,
-you can pass the guard name as the `guards` argument.
+If you need to use a guard besides the default to resolve the authenticated user, you can pass the guard name as the `guards` argument.
 
 ```graphql
 type Query {
@@ -196,8 +220,8 @@ Resolves a field through the Eloquent `BelongsTo` relationship.
 """
 directive @belongsTo(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -231,8 +255,8 @@ final class Post extends Model
 }
 ```
 
-The directive accepts an optional `relation` argument if your relationship method
-has a different name than the field.
+The directive accepts an optional `relation` argument.
+Use it when your relationship method name differs from the field name.
 
 ```graphql
 type Post {
@@ -248,8 +272,8 @@ Resolves a field through the Eloquent `BelongsToMany` relationship.
 """
 directive @belongsToMany(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -278,8 +302,8 @@ directive @belongsToMany(
   maxCount: Int
 
   """
-  Specify a custom type that implements the Edge interface
-  to extend edge object.
+  Name a custom object type to use for the edges instead of the generated one.
+  It needs the fields `node` and `cursor` and may add more fields.
   Only applies when using Relay style "connection" pagination.
   """
   edgeType: String
@@ -295,7 +319,8 @@ enum BelongsToManyType {
   PAGINATOR
 
   """
-  Offset-based pagination like the Laravel "Simple Pagination", which does not count the total number of records.
+  Offset-based pagination like Laravel "Simple Pagination".
+  It does not count the total number of records.
   """
   SIMPLE
 
@@ -331,8 +356,8 @@ final class User extends Model
 
 ### Rename Relation
 
-The directive accepts an optional `relation` argument if your relationship method
-has a different name than the field.
+The directive accepts an optional `relation` argument.
+Use it when your relationship method name differs from the field name.
 
 ```graphql
 type User {
@@ -342,16 +367,15 @@ type User {
 
 ### Retrieving Intermediate Table Columns
 
-You may want to allow accessing data that describes the relation between the models
-and is stored in the intermediate table - see [retrieving intermediate table columns in Laravel](https://laravel.com/docs/eloquent-relationships#retrieving-intermediate-table-columns).
+You may want to allow accessing data that describes the relation between the models and is stored in the intermediate table.
+See [retrieving intermediate table columns in Laravel](https://laravel.com/docs/eloquent-relationships#retrieving-intermediate-table-columns).
 
-Just like in Laravel, you can access the `pivot` attribute on the models (or its alias).
-Even though this attribute is always present when querying the model through the relation,
-it may not be present when reaching the node through another path in the schema, so it is
-recommended to define the field as nullable (no `!`).
+Like in Laravel, you can access the `pivot` attribute on the models (or its alias).
+This attribute is always present when querying the model through the relation.
+It may be missing when reaching the node through another path in the schema.
+It is recommended to define the field as nullable (no `!`).
 
-The following example assumes the intermediate table between `User` and `Role` defines
-a column `meta`.
+The following example assumes the intermediate table between `User` and `Role` defines a column `meta`.
 
 ```php
 use Illuminate\Database\Eloquent\Model;
@@ -394,8 +418,8 @@ type RoleUserPivot {
 }
 ```
 
-When using the `type` argument with pagination style `CONNECTION`, you may create your own [edge type](https://facebook.github.io/relay/graphql/connections.htm#sec-Edge-Types)
-that contains the attributes of the intermediate table.
+When using the `type` argument with pagination style `CONNECTION`, you may create your own [edge type](https://facebook.github.io/relay/graphql/connections.htm#sec-Edge-Types).
+It contains either the attributes of the intermediate table or a `pivot` field with the corresponding type.
 
 The custom edge type must contain at least the following two fields:
 
@@ -417,11 +441,181 @@ type RoleEdge {
 }
 ```
 
+As an alternative, you can also expose the `pivot` field on the edge:
+
+```graphql
+type User {
+  roles: [Role!]! @belongsToMany(type: CONNECTION)
+}
+
+type UserRole {
+  meta: String
+}
+
+type RoleEdge {
+  node: Role!
+  cursor: String!
+  pivot: UserRole
+}
+```
+
+## @bind
+
+```graphql
+"""
+Replace argument values with the corresponding model (or some other value) before passing them to the resolver.
+For example, instead of injecting a user's ID, you can inject the entire User model instance that matches the given ID.
+This eliminates the need to manually query for the instance inside the resolver.
+
+This works analogues to [Laravel's Route Model Binding](https://laravel.com/docs/routing#route-model-binding).
+"""
+directive @bind(
+  """
+  Specify the fully qualified class name of the binding to use.
+  This can be either an Eloquent model, or a class that defines a method `__invoke` that resolves the value.
+  """
+  class: String!
+
+  """
+  Specify the column name of a unique identifier to use when binding Eloquent models.
+  By default, "id" is used as the primary key column.
+  """
+  column: String! = "id"
+
+  """
+  Specify the relations to eager-load when binding Eloquent models.
+  """
+  with: [String!]! = []
+
+  """
+  Specify whether the binding should be considered required.
+  When set to `true`, a validation error will be thrown if the value (or any of the list values) can not be resolved.
+  The field resolver will not be invoked in this case.
+  When set to `false`, argument values that can not be resolved will be passed to the resolver as `null`.
+  When the argument is a list, individual values that can not be resolved will be filtered out.
+  """
+  required: Boolean! = true
+) on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+```
+
+### Basic usage
+
+```graphql
+type Mutation {
+  addUserToCompany(
+    user: ID! @bind(class: "App\\Models\\User")
+    company: ID! @bind(class: "App\\Models\\Company")
+  ): Boolean!
+}
+```
+
+```php
+namespace App\GraphQL\Mutations;
+
+final class AddUserToCompany
+{
+    /**
+     * @param array{
+     *   user: \App\Models\User,
+     *   company: \App\Models\Company,
+     * } $args
+     */
+    public function __invoke(mixed $root, array $args): bool
+    {
+        $user = $args['user'];
+        $user->associate($args['company']);
+
+        return $user->save();
+    }
+}
+```
+
+### Binding instances that are not Eloquent models
+
+To bind instances that are not Eloquent models, callable classes can be used instead:
+
+```graphql
+type Mutation {
+  updateCompanyInfo(
+    company: ID! @bind(class: "App\\Http\\GraphQL\\Bindings\\CompanyBinding")
+  ): Boolean!
+}
+```
+
+```php
+namespace App\GraphQL\Bindings;
+
+use App\External\Company;
+use App\External\CompanyRepository;
+use Nuwave\Lighthouse\Bind\BindDefinition;
+
+final class CompanyBinding
+{
+    public function __construct(
+        private CompanyRepository $companyRepository,
+    ) {}
+
+    public function __invoke(string $value, BindDefinition $definition): ?Company
+    {
+        if ($definition->required) {
+            return $this->companyRepository->findOrFail($value);
+        }
+
+        return $this->companyRepository->find($value);
+    }
+}
+```
+
+### Binding a collection of instances
+
+When the `@bind` directive is defined on an argument or input field with an array value, it can be used to resolve a collection of instances.
+
+```graphql
+type Mutation {
+  addUsersToCompany(
+    users: [ID!]! @bind(class: "App\\Models\\User")
+    company: ID! @bind(class: "App\\Models\\Company")
+  ): [User!]!
+}
+```
+
+```php
+namespace App\GraphQL\Mutations;
+
+use App\Models\User;
+
+final class AddUsersToCompany
+{
+    /**
+     * @param array{
+     *     users: \Illuminate\Database\Eloquent\Collection<int, \App\Models\User>,
+     *     company: \App\Models\Company,
+     * } $args
+     *
+     * @return \Illuminate\Database\Eloquent\Collection<int, \App\Models\User>
+     */
+    public function __invoke(mixed $root, array $args): Collection
+    {
+        return $args['users']
+            ->map(function (User $user) use ($args): ?User {
+                $user->associate($args['company']);
+
+                return $user->save()
+                    ? $user
+                    : null;
+            })
+            ->filter();
+    }
+}
+```
+
 ## @broadcast
 
 ```graphql
 """
 Broadcast the results of a mutation to subscribed clients.
+
+Place this after other field middleware directives that may transform the result, so it broadcasts the final value.
 """
 directive @broadcast(
   """
@@ -448,8 +642,7 @@ type Mutation {
 }
 ```
 
-You may override the default queueing behaviour from the configuration by
-passing the `shouldQueue` argument.
+You may override the default queueing behavior from the configuration by passing the `shouldQueue` argument.
 
 ```graphql
 type Mutation {
@@ -485,16 +678,16 @@ Any constant literal value: https://graphql.github.io/graphql-spec/draft/#sec-In
 scalar BuilderValue
 ```
 
-You must point to a `method` which will receive the builder instance
-and can apply additional constraints to the query.
+You must point to a `method` that receives the builder instance.
+That method can apply additional constraints to the query.
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
-When used on an argument, the method is only called when the argument is specified (may be `null`),
-and its value is passed as the second parameter.
-When used on a field, the method is always called, and if the `value` argument is defined,
-it is passed as the second parameter.
+When used on an argument, the method is only called when the argument is specified (may be `null`).
+And its value is passed as the second parameter.
+When used on a field, the method is always called.
+And if the `value` argument is defined, it is passed as the second parameter.
 
 ```graphql
 type Query {
@@ -528,6 +721,8 @@ final class MyClass
 ```graphql
 """
 Cache the result of a resolver.
+
+Place this after other field middleware to ensure it caches the correct transformed value.
 """
 directive @cache(
   """
@@ -538,8 +733,8 @@ directive @cache(
 
   """
   Limit access to cached data to the currently authenticated user.
-  When the field is accessible by guest users, this will not have
-  any effect, they will access a shared cache.
+  This has no effect when guest users can access the field.
+  Guest users access a shared cache.
   """
   private: Boolean = false
 ) on FIELD_DEFINITION
@@ -604,15 +799,17 @@ You can find usage examples of this directive in [the caching docs](../performan
 
 ## @can
 
-Deprecated. Use the [@can\* family of directives](#can-family-of-directives) instead.
+Deprecated.
+Use the [@can\* family of directives](#can-family-of-directives) instead.
 
 ## @can\* family of directives
 
-All @can\* directives have common arguments. These arguments specify how gates are checked and what to do if the user is not authorized.
+All `@can*` directives have common arguments.
+These arguments specify how gates are checked and what to do if the user is not authorized.
 Each directive has its own set of arguments that specify what to check against.
 
 ```graphql
-  """
+"""
 The ability to check permissions for.
 """
 ability: String!
@@ -625,8 +822,7 @@ injectArgs: Boolean! = false
 """
 Statically defined arguments that are passed to `Gate::check`.
 
-You may pass arbitrary GraphQL literals,
-e.g.: [1, 2, 3] or { foo: "bar" }
+You may pass any GraphQL literal, e.g. `[1, 2, 3]` or `{ foo: "bar" }`.
 """
 args: CanArgs
 
@@ -638,17 +834,23 @@ action: CanAction! = EXCEPTION_PASS
 """
 Value to return if the user is not authorized and `action` is `RETURN_VALUE`.
 """
-returnValue: CanArgs
-"""
+returnValue: CanReturnValue
 ```
 
 Types are specified as:
 
 ```graphql
 """
-Any constant literal value: https://graphql.github.io/graphql-spec/draft/#sec-Input-Values
+Any constant literal value.
+See https://graphql.github.io/graphql-spec/draft/#sec-Input-Values.
 """
 scalar CanArgs
+
+"""
+Any constant literal value.
+See https://graphql.github.io/graphql-spec/draft/#sec-Input-Values.
+"""
+scalar CanReturnValue
 
 enum CanAction {
   """
@@ -662,7 +864,7 @@ enum CanAction {
   EXCEPTION_NOT_AUTHORIZED
 
   """
-  Return the value specified in `returnValue` argument to conceal the real error.
+  Return the value specified in the `returnValue` directive argument to conceal the real error.
   """
   RETURN_VALUE
 }
@@ -676,15 +878,21 @@ You can find usage examples of these directives in [the authorization docs](../s
 """
 Check a Laravel Policy to ensure the current user is authorized to access a field.
 
-Query for specific model instances to check the policy against, using primary key(s) from specified argument.
+Query for specific model instances to check the policy against, using the primary key(s) from the specified argument.
 """
 directive @canFind(
   """
-  Specify the name of the field argument that contains its primary key(s).
+  Specify the name of the field argument that contains the primary key(s).
 
   You may pass the string in dot notation to use nested inputs.
   """
   find: String!
+
+  """
+  Specify the class name of the model to use.
+  This is only needed when the default model detection does not work.
+  """
+  model: String
 
   """
   Should the query fail when the models of `find` were not found?
@@ -698,7 +906,7 @@ directive @canFind(
 ) repeatable on FIELD_DEFINITION
 ```
 
-### canModel
+### @canModel
 
 ```graphql
 """
@@ -706,7 +914,7 @@ Check a Laravel Policy to ensure the current user is authorized to access a fiel
 
 Check the policy against the root model.
 """
-directive @canRoot(
+directive @canModel(
   """
   The model name to check against.
   """
@@ -720,8 +928,8 @@ directive @canRoot(
 """
 Check a Laravel Policy to ensure the current user is authorized to access a field.
 
-Query for specific model instances to check the policy against, using arguments
-with directives that add constraints to the query builder, such as `@eq`.
+Query for specific model instances to check the policy against.
+Use arguments with directives that add constraints to the query builder, such as `@eq`.
 """
 directive @canQuery(
   """
@@ -825,8 +1033,7 @@ type Query {
 }
 ```
 
-A custom complexity function may look like the following,
-refer to the [complexity function signature](resolvers.md#complexity-function-signature).
+A custom complexity function may look like the following, refer to the [complexity function signature](resolvers.md#complexity-function-signature).
 
 ```php
 namespace App\GraphQL\Security;
@@ -847,7 +1054,12 @@ final class ComplexityAnalyzer
 
 ```graphql
 """
-Replaces `""` with `null`.
+Replaces incoming empty strings `""` with `null`.
+
+When used upon fields, empty strings for non-nullable inputs will pass unchanged.
+Only explicitly placing this on non-nullable inputs will force the conversion.
+
+Lighthouse applies this to every field by default, through the `field_middleware` setting in `lighthouse.php`.
 """
 directive @convertEmptyStringsToNull on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 ```
@@ -868,8 +1080,8 @@ type Mutation {
 }
 ```
 
-Non-nullable arguments will _not_ be converted when this directive is used on a field,
-but will be converted when it is used directly on the argument.
+Non-nullable arguments will _not_ be converted when this directive is used on a field.
+But will be converted when it is used directly on the argument.
 
 ```graphql
 type Mutation {
@@ -880,15 +1092,7 @@ type Mutation {
 }
 ```
 
-If you want this for all your fields, consider adding this directive to your
-global field middleware in `lighthouse.php`:
-
-```php
-    'field_middleware' => [
-        \Nuwave\Lighthouse\Schema\Directives\ConvertEmptyStringsToNullDirective::class,
-        ...
-    ],
-```
+The default `field_middleware` setting in `lighthouse.php` applies this directive to every field.
 
 ## @count
 
@@ -959,8 +1163,7 @@ directive @create(
 
   """
   Specify the name of the relation on the parent model.
-  This is only needed when using this directive as a nested arg
-  resolver and if the name of the relation is not the arg name.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
   """
   relation: String
 ) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
@@ -970,16 +1173,15 @@ Use it on a root mutation field that returns an instance of the Model.
 
 ```graphql
 type Mutation {
-  createPost(title: String!): Post @create
+  createPost(title: String!): Post! @create
 }
 ```
 
-If you are using a single input object as an argument, you must tell Lighthouse
-to spread out the nested values before applying it to the resolver.
+If you are using a single input object as an argument, you must tell Lighthouse to spread out the nested values before applying it to the resolver.
 
 ```graphql
 type Mutation {
-  createPost(input: CreatePostInput! @spread): Post @create
+  createPost(input: CreatePostInput! @spread): Post! @create
 }
 
 input CreatePostInput {
@@ -987,16 +1189,49 @@ input CreatePostInput {
 }
 ```
 
-If the name of the Eloquent model does not match the return type of the field,
-or is located in a non-default namespace, set it with the `model` argument.
+If the name of the Eloquent model does not match the return type of the field, set it with the `model` argument.
+If the model is in a non-default namespace, also set it with the `model` argument.
 
 ```graphql
 type Mutation {
-  createPost(title: String!): Post @create(model: "Foo\\Bar\\MyPost")
+  createPost(title: String!): Post! @create(model: "Foo\\Bar\\MyPost")
 }
 ```
 
 This directive can also be used as a [nested arg resolver](../concepts/arg-resolvers.md).
+
+## @createMany
+
+```graphql
+"""
+Create multiple new Eloquent models with the given arguments.
+"""
+directive @createMany(
+  """
+  Specify the class name of the model to use.
+  This is only needed when the default model detection does not work.
+  """
+  model: String
+
+  """
+  Specify the name of the relation on the parent model.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
+  """
+  relation: String
+) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+```
+
+When used on a field, it must have exactly one argument where the type is a non-null list of input objects.
+
+```graphql
+type Mutation {
+  createPosts(inputs: [CreatePostInput!]!): [Post!]! @createMany
+}
+
+input CreatePostInput {
+  title: String!
+}
+```
 
 ## @delete
 
@@ -1013,8 +1248,7 @@ directive @delete(
 
   """
   Specify the name of the relation on the parent model.
-  This is only needed when using this directive as a nested arg
-  resolver and if the name of the relation is not the arg name.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
   """
   relation: String
 
@@ -1045,8 +1279,8 @@ type Mutation {
 }
 ```
 
-If the name of the Eloquent model does not match the return type of the field,
-or is located in a non-default namespace, set it with the `model` argument.
+If the name of the Eloquent model does not match the return type of the field, set it with the `model` argument.
+If the model is in a non-default namespace, also set it with the `model` argument.
 
 ```graphql
 type Mutation {
@@ -1063,9 +1297,8 @@ type Mutation {
 }
 ```
 
-If the model relates to a single other model through a `HasOne`, `MorphOne`, `BelongsTo` or
-`MorphTo` relationship, you can just pass a Boolean instead of an ID, as there is only one
-possible model that can be deleted.
+For a `HasOne`, `MorphOne`, `BelongsTo` or `MorphTo` relationship to a single other model, you can pass a Boolean instead of an ID.
+There is only one possible model to delete.
 
 ```graphql
 type Mutation {
@@ -1082,17 +1315,16 @@ Marks an element of a GraphQL schema as no longer supported.
 """
 directive @deprecated(
   """
-  Explains why this element was deprecated, usually also including a
-  suggestion for how to access supported similar data.
-  Formatted in [Markdown](https://commonmark.org).
+  Explains why this element was deprecated.
+  It is also beneficial to suggest what to use instead.
+  Formatted in Markdown, as specified by [CommonMark](https://commonmark.org).
   """
   reason: String = "No longer supported"
-) on FIELD_DEFINITION | ENUM_VALUE
+) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | ENUM_VALUE
 ```
 
-You can mark fields as deprecated by adding the [@deprecated](#deprecated) directive.
-It is recommended to provide a `reason` for the deprecation, as well as a suggestion on
-how to move forward.
+You can indicate schema elements are no longer supported by adding the [@deprecated](#deprecated) directive.
+It is recommended to provide a `reason` for the deprecation, as well as suggest a replacement.
 
 ```graphql
 type Query {
@@ -1101,8 +1333,8 @@ type Query {
 }
 ```
 
-Deprecated elements are not included in introspection queries by default,
-but they can still be queried by clients.
+Deprecated elements are not included in introspection queries by default.
+But they can still be queried by clients.
 
 ## @drop
 
@@ -1113,8 +1345,8 @@ Ignore the user given value, don't pass it to the resolver.
 directive @drop on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-This is useful when you want to deprecate a field, but avoid breaking changes
-for clients that still pass the value.
+This is useful when you want to deprecate a field.
+But avoid breaking changes for clients that still pass the value.
 
 ```graphql
 type User {
@@ -1123,7 +1355,7 @@ type User {
 }
 
 type Mutation {
-  createUser(email: String!, foo: String @drop): User @create
+  createUser(email: String!, foo: String @drop): User! @create
 }
 ```
 
@@ -1143,7 +1375,7 @@ directive @feature(
   Specify what the state of the feature should be for the field to be included.
   """
   when: FeatureState! = ACTIVE
-) on FIELD_DEFINITION | OBJECT
+) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION | OBJECT
 
 """
 Options for the `when` argument of `@feature`.
@@ -1161,14 +1393,8 @@ enum FeatureState {
 }
 ```
 
-Requires the installation of [Laravel Pennant](https://laravel.com/docs/pennant)
-and manual registration of the service provider in `config/app.php`:
-
-```php
-'providers' => [
-    \Nuwave\Lighthouse\Pennant\PennantServiceProvider::class,
-],
-```
+Requires the installation of [Laravel Pennant](https://laravel.com/docs/pennant).
+Register the service provider `Nuwave\Lighthouse\Pennant\PennantServiceProvider` manually, see [registering providers in Laravel](https://laravel.com/docs/providers#registering-providers).
 
 ## @field
 
@@ -1193,12 +1419,12 @@ If you pass only a class name, the method name defaults to `__invoke`.
 
 ```graphql
 type Mutation {
-  createPost(title: String!): Post
+  createPost(title: String!): Post!
     @field(resolver: "App\\GraphQL\\Mutations\\PostMutator@create")
 }
 ```
 
-You can take advantage of the default namespaces that are defined in the [configuration](../getting-started/configuration.md),
+You can take advantage of the default namespaces that are defined in the [configuration](../getting-started/configuration.md).
 The following will look for a class in `App\GraphQL\Queries` by default.
 
 ```graphql
@@ -1207,8 +1433,8 @@ type Query {
 }
 ```
 
-Be aware that resolvers are not limited to root fields. A resolver can be used for basic tasks
-such as transforming the value of scalar fields, e.g. reformat a date.
+Be aware that resolvers are not limited to root fields.
+A resolver can be used for basic tasks such as transforming the value of scalar fields, e.g. reformat a date.
 
 ```graphql
 type User {
@@ -1319,15 +1545,14 @@ type Mutation {
 }
 ```
 
-Works very similar to the [@delete](#delete) directive.
+Works like the [@delete](#delete) directive.
 
 ## @enum
 
 ```graphql
 """
 Assign an internal value to an enum key.
-When dealing with the Enum type in your code,
-you will receive the defined value instead of the string key.
+Your code receives the internal value instead of the string key.
 """
 directive @enum(
   """
@@ -1349,8 +1574,8 @@ enum Role {
 }
 ```
 
-You do not need this directive if the internal value of each enum key
-is an identical string. [Read more about enum types](../the-basics/types.md#enum)
+You do not need this directive if the internal value of each enum key is an identical string.
+[Read more about enum types](../the-basics/types.md#enum)
 
 ## @eq
 
@@ -1380,7 +1605,7 @@ Any constant literal value: https://graphql.github.io/graphql-spec/draft/#sec-In
 scalar EqValue
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -1389,8 +1614,7 @@ type User {
 }
 ```
 
-If the name of the argument does not match the database column,
-pass the actual column name as the `key`.
+If the name of the argument does not match the database column, pass the actual column name as the `key`.
 
 ```graphql
 type User {
@@ -1447,8 +1671,8 @@ final class PlacedOrder
 """
 Converts between IDs/types and global IDs.
 
-When used upon a field, it encodes;
-when used upon an argument, it decodes.
+On a field, it encodes the value.
+On an argument, it decodes the value.
 """
 directive @globalId(
   """
@@ -1468,19 +1692,19 @@ enum GlobalIdDecode {
   ARRAY
 
   """
-  Return just `$type`.
+  Return only `$type`.
   """
   TYPE
 
   """
-  Return just `$id`.
+  Return only `$id`.
   """
   ID
 }
 ```
 
-Instead of the original ID, the `id` field will now return a base64-encoded String
-that globally identifies the User and can be used for querying the `node` endpoint.
+Instead of the original ID, the `id` field now returns a base64-encoded String that globally identifies the User.
+Clients can use it to query the `node` endpoint.
 
 ```graphql
 type User {
@@ -1489,8 +1713,7 @@ type User {
 }
 ```
 
-The field resolver will receive the decoded version of the passed `id`,
-split into type and ID.
+The field resolver will receive the decoded version of the passed `id`, split into type and ID.
 
 ```graphql
 type Mutation {
@@ -1498,8 +1721,7 @@ type Mutation {
 }
 ```
 
-You may rebind the `\Nuwave\Lighthouse\Support\Contracts\GlobalId` interface to add your
-own mechanism of encoding/decoding global ids.
+You may rebind the `Nuwave\Lighthouse\Support\Contracts\GlobalId` interface to add your own mechanism of encoding/decoding global IDs.
 
 ## @guard
 
@@ -1507,8 +1729,7 @@ own mechanism of encoding/decoding global ids.
 """
 Run authentication through one or more guards from `config/auth.php`.
 
-This is run per field and may allow unauthenticated
-users to still receive partial results.
+This runs per field, so unauthenticated users may still receive partial results.
 
 Used upon an object, it applies to all fields within.
 """
@@ -1521,7 +1742,7 @@ directive @guard(
 ) repeatable on FIELD_DEFINITION | OBJECT
 ```
 
-Note that [@guard](#guard) does not log in users.
+[@guard](#guard) does not log in users.
 To ensure the user is logged in, add the `AttemptAuthenticate` middleware to your `lighthouse.php` middleware config.
 
 ```php
@@ -1534,15 +1755,13 @@ To ensure the user is logged in, add the `AttemptAuthenticate` middleware to you
 ],
 ```
 
-A useful pattern is to group fields in an `extend type` to apply [@guard](#guard)
-on all of them at once.
+A useful pattern is to group fields in an `extend type` to apply [@guard](#guard) on all of them at once.
 
 ```graphql
 extend type Query @guard { ... }
 ```
 
-The [@guard](#guard) directive will be prepended to other directives defined on the fields
-and thus executes before them.
+The [@guard](#guard) directive will be prepended to other directives defined on the fields and thus executes before them.
 
 ```graphql
 extend type Query {
@@ -1581,8 +1800,8 @@ Corresponds to [the Eloquent relationship HasMany](https://laravel.com/docs/eloq
 """
 directive @hasMany(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -1611,8 +1830,8 @@ directive @hasMany(
   maxCount: Int
 
   """
-  Specify a custom type that implements the Edge interface
-  to extend edge object.
+  Name a custom object type to use for the edges instead of the generated one.
+  It needs the fields `node` and `cursor` and may add more fields.
   Only applies when using Relay style "connection" pagination.
   """
   edgeType: String
@@ -1628,7 +1847,8 @@ enum HasManyType {
   PAGINATOR
 
   """
-  Offset-based pagination like the Laravel "Simple Pagination", which does not count the total number of records.
+  Offset-based pagination like Laravel "Simple Pagination".
+  It does not count the total number of records.
   """
   SIMPLE
 
@@ -1655,8 +1875,7 @@ type User {
 }
 ```
 
-If the name of the relationship on the Eloquent model is different than the field name,
-you can override it by setting `relation`.
+If the relationship name on the Eloquent model differs from the field name, set `relation` to override it.
 
 ```graphql
 type User {
@@ -1672,8 +1891,8 @@ Corresponds to [the Eloquent relationship HasManyThrough](https://laravel.com/do
 """
 directive @hasManyThrough(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -1702,8 +1921,8 @@ directive @hasManyThrough(
   maxCount: Int
 
   """
-  Specify a custom type that implements the Edge interface
-  to extend edge object.
+  Name a custom object type to use for the edges instead of the generated one.
+  It needs the fields `node` and `cursor` and may add more fields.
   Only applies when using Relay style "connection" pagination.
   """
   edgeType: String
@@ -1719,7 +1938,8 @@ enum HasManyThroughType {
   PAGINATOR
 
   """
-  Offset-based pagination like the Laravel "Simple Pagination", which does not count the total number of records.
+  Offset-based pagination like Laravel "Simple Pagination".
+  It does not count the total number of records.
   """
   SIMPLE
 
@@ -1740,8 +1960,8 @@ Corresponds to [the Eloquent relationship HasOne](https://laravel.com/docs/eloqu
 """
 directive @hasOne(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -1758,12 +1978,45 @@ type User {
 }
 ```
 
-If the name of the relationship on the Eloquent model is different than the field name,
-you can override it by setting `relation`.
+If the relationship name on the Eloquent model differs from the field name, set `relation` to override it.
 
 ```graphql
 type User {
   phone: Phone @hasOne(relation: "telephone")
+}
+```
+
+## @hasOneThrough
+
+```graphql
+"""
+Corresponds to [the Eloquent relationship HasOneThrough](https://laravel.com/docs/eloquent-relationships#has-one-through).
+"""
+directive @hasOneThrough(
+  """
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
+  """
+  relation: String
+
+  """
+  Apply scopes to the underlying query.
+  """
+  scopes: [String!]
+) on FIELD_DEFINITION
+```
+
+```graphql
+type Mechanic {
+  carOwner: Owner! @hasOneThrough
+}
+```
+
+If the relationship name on the Eloquent model differs from the field name, set `relation` to override it.
+
+```graphql
+type Mechanic {
+  carOwner: Owner! @hasOneThrough(relation: "owner")
 }
 ```
 
@@ -1782,7 +2035,7 @@ directive @in(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -1800,39 +2053,61 @@ Inject a value from the context object into the arguments.
 directive @inject(
   """
   A path to the property of the context that will be injected.
-  If the value is nested within the context, you may use dot notation
-  to get it, e.g. "user.id".
+  Use dot notation to get a nested value from the context, e.g. `user.id`.
   """
   context: String!
 
   """
   The target name of the argument into which the value is injected.
-  You can use dot notation to set the value at arbitrary depth
-  within the incoming argument.
+  Use dot notation to set the value at any depth within the incoming arguments.
+  Use an asterisk `*` as a path segment to inject the value into every element of a list found at that position.
   """
   name: String!
 ) repeatable on FIELD_DEFINITION
 ```
 
-This is useful to ensure that the authenticated user's `id` is
-automatically used for creating new models and cannot be manipulated.
+This ensures the authenticated user `id` is used automatically when creating new models.
+It cannot be manipulated by clients.
 
 ```graphql
 type Mutation {
-  createPost(title: String!, content: String!): Post
-    @create
+  createPost(title: String!, content: String!): Post!
     @inject(context: "user.id", name: "user_id")
+    @create
 }
 ```
 
-If you are using an Input Object as an argument, you can use dot notation to
-set a nested argument.
+If you are using an Input Object as an argument, you can use dot notation to set a nested argument.
 
 ```graphql
 type Mutation {
-  createTask(input: CreateTaskInput!): Task
-    @create
+  createTask(input: CreateTaskInput!): Task!
     @inject(context: "user.id", name: "input.user_id")
+    @create
+}
+```
+
+To inject a value into every element of a list, use an asterisk `*` as a wildcard path segment.
+An example is a nested `create` mutation for a `HasMany` relation.
+
+```graphql
+type Mutation {
+  updateUser(input: UpdateUserInput!): User
+    @update
+    @inject(context: "user.id", name: "input.tasks.create.*.user_id")
+}
+
+input UpdateUserInput {
+  id: ID!
+  tasks: UpdateTasksHasManyInput
+}
+
+input UpdateTasksHasManyInput {
+  create: [CreateTaskInput!]
+}
+
+input CreateTaskInput {
+  title: String!
 }
 ```
 
@@ -1852,8 +2127,8 @@ directive @interface(
 ) on INTERFACE
 ```
 
-Make sure you read the [basics about Interfaces](../the-basics/types.md#interface) before deciding
-to use this directive, you probably don't need it.
+Read the [basics about Interfaces](../the-basics/types.md#interface) before deciding to use this directive.
+You probably do not need it.
 
 Set the `resolveType` argument to a function that returns the implementing Object Type.
 
@@ -1864,8 +2139,8 @@ interface Commentable
 }
 ```
 
-The function receives the value of the parent field as its single argument and must
-return an Object Type. You can get the appropriate Object Type from Lighthouse's type registry.
+The function receives the value of the parent field as its single argument and must return an Object Type.
+You can get the appropriate Object Type from Lighthouse's type registry.
 
 ```php
 namespace App\GraphQL\Interfaces;
@@ -1888,7 +2163,7 @@ final class Commentable
      */
     public function resolveType(mixed $root, GraphQLContext $context, ResolveInfo $resolveInfo): Type
     {
-        // TODO implement your own resolver logic - if the default is fine, just delete this class
+        // TODO implement your own resolver logic - if the default is fine, delete this class
     }
 }
 ```
@@ -1905,7 +2180,7 @@ directive @hide(
   Compared against the value returned from `app()->environment()`.
   """
   env: [String!]!
-) repeatable on FIELD_DEFINITION
+) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION | OBJECT
 ```
 
 See [feature toggles](../digging-deeper/feature-toggles.md).
@@ -1914,8 +2189,7 @@ See [feature toggles](../digging-deeper/feature-toggles.md).
 
 ```graphql
 """
-Perform a [lazy eager load](https://laravel.com/docs/eloquent-relationships#lazy-eager-loading)
-on the relations of a list of models.
+Perform a [lazy eager load](https://laravel.com/docs/eloquent-relationships#lazy-eager-loading) on the relations of a list of models.
 """
 directive @lazyLoad(
   """
@@ -1949,8 +2223,7 @@ directive @like(
   key: String
 
   """
-  Fixate the positions of wildcards (`%`, `_`) in the LIKE comparison around the
-  placeholder `{}`, e.g. `%{}`, `__{}` or `%{}%`.
+  Fix the positions of wildcards (`%`, `_`) around the placeholder `{}` in the LIKE comparison, e.g. `%{}`, `__{}` or `%{}%`.
   If specified, wildcard characters in the client-given input are escaped.
   If not specified, the client can pass wildcards unescaped.
   """
@@ -1964,23 +2237,30 @@ directive @like(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ## @limit
 
 ```graphql
 """
-Allow clients to specify the maximum number of results to return when used on an argument,
-or statically limits them when used on a field.
+On an argument, allow clients to specify the maximum number of results to return.
+On a field, limit the number of results statically.
 
-This directive does not influence the number of results the resolver queries internally,
-but limits how much of it is returned to clients.
+By default, this directive does not change how many results the resolver queries internally.
+It only limits how many of them are returned to clients.
+Use the `builder` argument to change this.
 """
-directive @limit on ARGUMENT_DEFINITION | FIELD_DEFINITION
+directive @limit(
+  """
+  Set this to `true` to apply a LIMIT clause to the query builder of the field.
+  Only use this on root fields, as it may cause wrong results with batched relation queries.
+  """
+  builder: Boolean! = false
+) on ARGUMENT_DEFINITION | FIELD_DEFINITION
 ```
 
-Place this on any argument to a field that returns a list of results.
+You may place this on any argument to a field that returns a list of results.
 
 ```graphql
 type Query {
@@ -1992,7 +2272,7 @@ Lighthouse will return at most the number of results that the client requested.
 
 ```graphql
 {
-  users(limit: 5) {
+  users(limit: 4) {
     name
   }
 }
@@ -2005,9 +2285,17 @@ Lighthouse will return at most the number of results that the client requested.
       { "name": "Never" },
       { "name": "more" },
       { "name": "than" },
-      { "name": "5" }
+      { "name": "4" }
     ]
   }
+}
+```
+
+If your field is resolved through a database query, you may add the `builder` argument to apply an actual `LIMIT` clause to your SQL:
+
+```graphql
+type Query {
+  users(limit: Int @limit(builder: true)): [User!]! @all
 }
 ```
 
@@ -2017,8 +2305,7 @@ Lighthouse will return at most the number of results that the client requested.
 """
 Resolve a field by calling a method on the parent object.
 
-Use this if the data is not accessible through simple property access or if you
-want to pass argument to the method.
+Use this if the data is not accessible through simple property access, or to pass arguments to the method.
 """
 directive @method(
   """
@@ -2051,8 +2338,8 @@ Ensure the order of the argument definition matches the parameters of your metho
 public function purchasedItemsCount(int $year, ?bool $includeReturns)
 ```
 
-Lighthouse will always pass down the same number of arguments and default to `null`
-if the client passes nothing.
+Lighthouse always passes down the same number of arguments.
+It defaults to `null` if the client passes nothing.
 
 ```graphql
 {
@@ -2100,8 +2387,8 @@ Corresponds to [Eloquent's MorphMany-Relationship](https://laravel.com/docs/eloq
 """
 directive @morphMany(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -2130,8 +2417,8 @@ directive @morphMany(
   maxCount: Int
 
   """
-  Specify a custom type that implements the Edge interface
-  to extend edge object.
+  Name a custom object type to use for the edges instead of the generated one.
+  It needs the fields `node` and `cursor` and may add more fields.
   Only applies when using Relay style "connection" pagination.
   """
   edgeType: String
@@ -2147,7 +2434,8 @@ enum MorphManyType {
   PAGINATOR
 
   """
-  Offset-based pagination like the Laravel "Simple Pagination", which does not count the total number of records.
+  Offset-based pagination like Laravel "Simple Pagination".
+  It does not count the total number of records.
   """
   SIMPLE
 
@@ -2178,8 +2466,8 @@ Corresponds to [Eloquent's MorphOne-Relationship](https://laravel.com/docs/eloqu
 """
 directive @morphOne(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -2210,8 +2498,8 @@ Corresponds to [Eloquent's MorphTo-Relationship](https://laravel.com/docs/eloque
 """
 directive @morphTo(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -2238,8 +2526,8 @@ Corresponds to [Eloquent's ManyToMany-Polymorphic-Relationship](https://laravel.
 """
 directive @morphToMany(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -2268,8 +2556,8 @@ directive @morphToMany(
   maxCount: Int
 
   """
-  Specify a custom type that implements the Edge interface
-  to extend edge object.
+  Name a custom object type to use for the edges instead of the generated one.
+  It needs the fields `node` and `cursor` and may add more fields.
   Only applies when using Relay style "connection" pagination.
   """
   edgeType: String
@@ -2285,7 +2573,8 @@ enum MorphToManyType {
   PAGINATOR
 
   """
-  Offset-based pagination like the Laravel "Simple Pagination", which does not count the total number of records.
+  Offset-based pagination like Laravel "Simple Pagination".
+  It does not count the total number of records.
   """
   SIMPLE
 
@@ -2306,8 +2595,7 @@ The arguments are a map from directive names to namespaces.
 directive @namespace repeatable on FIELD_DEFINITION | OBJECT
 ```
 
-The following example applies the namespace `App\Blog`
-to the [@field](#field) directive used on the `posts` field.
+The following example applies the namespace `App\Blog` to the [@field](#field) directive used on the `posts` field.
 
 ```graphql
 type Query {
@@ -2317,9 +2605,8 @@ type Query {
 }
 ```
 
-When used upon an object type or an object type extension, the namespace
-applies to fields of the type as well. This allows you to specify
-a common namespace for a group of fields.
+When used upon an object type or an object type extension, the namespace applies to fields of the type as well.
+This allows you to specify a common namespace for a group of fields.
 
 ```graphql
 extend type Query @namespace(field: "App\\Blog") {
@@ -2377,7 +2664,7 @@ directive @neq(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -2390,17 +2677,17 @@ type User {
 
 ```graphql
 """
-A no-op nested arg resolver that delegates all calls
-to the ArgResolver directives attached to the children.
+A no-op nested arg resolver that delegates all calls to the ArgResolver directives of its children.
 """
 directive @nest on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
 This may be useful to logically group arg resolvers.
+Must be used on a non-list input object type.
 
 ```graphql
 type Mutation {
-  createUser(name: String, tasks: UserTasksOperations @nest): User @create
+  createUser(name: String, tasks: UserTasksOperations @nest): User! @create
 }
 
 input UserTasksOperations {
@@ -2427,8 +2714,7 @@ type User {
 """
 Register a type for Relay's global object identification.
 
-When used without any arguments, Lighthouse will attempt
-to resolve the type through a model with the same name.
+Without arguments, Lighthouse tries to resolve the type through the model with the same name.
 """
 directive @node(
   """
@@ -2463,8 +2749,7 @@ type Query {
 }
 ```
 
-Lighthouse defaults to resolving types through the underlying model,
-for example by calling `User::find($id)`.
+Lighthouse defaults to resolving types through the underlying model, for example by calling `User::find($id)`.
 
 ```graphql
 type User @node {
@@ -2480,8 +2765,8 @@ type Country @node(resolver: "App\\Countries@byId") {
 }
 ```
 
-The `resolver` argument has to specify a function which will be passed the
-decoded `id` and resolves to a result.
+The `resolver` argument must specify a function.
+It receives the decoded `id` and resolves to a result.
 
 ```php
 public function byId($id): array
@@ -2495,8 +2780,8 @@ public function byId($id): array
 
 [Read more](../digging-deeper/relay.md#global-object-identification).
 
-Behind the scenes, Lighthouse will decode the global ID sent from the client
-to find the model by its primary key in the database.
+Behind the scenes, Lighthouse decodes the global ID sent by the client.
+It then finds the model by its primary key in the database.
 
 ## @notIn
 
@@ -2513,7 +2798,7 @@ directive @notIn(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -2604,7 +2889,7 @@ input OrderByRelation {
 }
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 See [ordering](../digging-deeper/ordering.md).
@@ -2682,7 +2967,8 @@ enum PaginateType {
   PAGINATOR
 
   """
-  Offset-based pagination like the Laravel "Simple Pagination", which does not count the total number of records.
+  Offset-based pagination like Laravel "Simple Pagination".
+  It does not count the total number of records.
   """
   SIMPLE
 
@@ -2703,8 +2989,7 @@ type Query {
 }
 ```
 
-> When you want to paginate a relationship, use the to-many relationship
-> directives such as [@hasMany](directives.md#hasmany) instead.
+> When you want to paginate a relationship, use the to-many relationship directives such as [@hasMany](directives.md#hasmany) instead.
 
 The schema definition is automatically transformed to this:
 
@@ -2775,9 +3060,8 @@ It can be queried like this:
 
 ### Pagination type
 
-The `type` of pagination defaults to `PAGINATOR`,
-but may also be set to `SIMPLE` (see [Simple Pagination](#simple-pagination))
-or a Relay compliant `CONNECTION`.
+The `type` of pagination defaults to `PAGINATOR`.
+May also be set to `SIMPLE` (see [Simple Pagination](#simple-pagination)) or a Relay compliant `CONNECTION`.
 
 > Lighthouse does not support actual cursor-based pagination as of now, see https://github.com/nuwave/lighthouse/issues/311 for details.
 > Under the hood, the "cursor" is decoded into a page offset.
@@ -2822,14 +3106,13 @@ type PostEdge {
 
 ### Simple Pagination
 
-In contrast to other pagination types, `SIMPLE` pagination only fires a single database
-query on every request. This improves performance, but means that the response does not
-hold information about the total number of items.
+In contrast to other pagination types, `SIMPLE` pagination fires only one database query per request.
+This improves performance.
+But means that the response does not hold information about the total number of items.
 
 If you wish to use the `simplePaginate` method, set the `type` to `SIMPLE`.
 
-> Please note that the `SIMPLE` paginator does not have the attributes
-> `lastPage` and `total`.
+> The `SIMPLE` paginator does not have the attributes `lastPage` and `total`.
 >
 > If you need those fields, you should use the default `PAGINATOR`.
 
@@ -2922,9 +3205,9 @@ query {
 
 ### Limit maximum count
 
-Lighthouse allows you to specify a global maximum for the number of items a user
-can request through pagination through the config. You may also overwrite this
-per field with the `maxCount` argument:
+Lighthouse allows you to specify a global maximum for items requested through pagination.
+Configure this through the config.
+You may also overwrite this per field with the `maxCount` argument:
 
 ```graphql
 type Query {
@@ -2934,8 +3217,9 @@ type Query {
 
 ### Overwrite model
 
-By default, Lighthouse looks for an Eloquent model in the configured default namespace, with the same
-name as the returned type. You can overwrite this by setting the `model` argument.
+By default, Lighthouse looks for an Eloquent model in the configured default namespace.
+It expects the same name as the returned type.
+You can overwrite this by setting the `model` argument.
 
 ```graphql
 type Query {
@@ -2945,7 +3229,7 @@ type Query {
 
 ### Custom builder
 
-If simply querying Eloquent does not fit your use-case, you can specify a custom `builder`.
+If a plain Eloquent query does not fit your use case, you can specify a custom `builder`.
 
 ```graphql
 type Query {
@@ -2953,10 +3237,10 @@ type Query {
 }
 ```
 
-Your method receives the typical resolver arguments and has to return an instance of `Illuminate\Database\Query\Builder`.
+Your method receives the typical resolver arguments.
+It must return an instance of `Illuminate\Database\Query\Builder`.
 
-> If you actually want to query a model and possibly its relations through nested fields,
-> make sure to return an Eloquent builder, e.g. `Post::query()`.
+> If you want to query a model and possibly its relations through nested fields, make sure to return an Eloquent builder, e.g. `Post::query()`.
 
 ```php
 namespace App\Models;
@@ -2979,9 +3263,10 @@ final class Blog
 
 ### Custom resolver
 
-You can provide your own function that resolves the field by directly returning data in a `\Illuminate\Contracts\Pagination\Paginator` instance.
+You can provide your own function that resolves the field by directly returning data in a `Illuminate\Contracts\Pagination\Paginator` instance.
 
-This is mutually exclusive with `builder` and `model`. Not compatible with `scopes` and builder arguments such as [@eq](#eq).
+This is mutually exclusive with `builder` and `model`.
+Not compatible with `scopes` and builder arguments such as [@eq](#eq).
 
 ```graphql
 type Query {
@@ -3037,8 +3322,7 @@ directive @rename(
 ) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-This can often be useful to ensure consistent naming of your schema
-without having to change the underlying models.
+This can often be useful to ensure consistent naming of your schema without having to change the underlying models.
 
 ```graphql
 type User {
@@ -3078,7 +3362,7 @@ type Mutation {
 }
 ```
 
-Works very similar to the [@delete](#delete) directive.
+Works like the [@delete](#delete) directive.
 
 ## @rules
 
@@ -3089,10 +3373,9 @@ Validate an argument using [Laravel validation](https://laravel.com/docs/validat
 directive @rules(
   """
   Specify the validation rules to apply to the field.
-  This can either be a reference to [Laravel's built-in validation rules](https://laravel.com/docs/validation#available-validation-rules),
-  or the fully qualified class name of a custom validation rule.
+  Reference either one of [Laravel's built-in validation rules](https://laravel.com/docs/validation#available-validation-rules) or the fully qualified class name of a custom validation rule.
 
-  Validation rules that mutate the given input values are _not_ supported:
+  Validation rules that mutate the given input value are _not_ supported:
   - `exclude_if`
   - `exclude_unless`
   Use ArgTransformerDirectives or FieldMiddlewareDirectives instead.
@@ -3145,8 +3428,7 @@ Run validation on an array itself, using [Laravel built-in validation](https://l
 directive @rulesForArray(
   """
   Specify the validation rules to apply to the field.
-  This can either be a reference to any of Laravel's built-in validation rules: https://laravel.com/docs/validation#available-validation-rules,
-  or the fully qualified class name of a custom validation rule.
+  Reference either one of [Laravel's built-in validation rules](https://laravel.com/docs/validation#available-validation-rules) or the fully qualified class name of a custom validation rule.
 
   Validation rules that mutate the given input values are _not_ supported:
   - `exclude_if`
@@ -3202,7 +3484,7 @@ Reference a class implementing a scalar definition.
 """
 directive @scalar(
   """
-  Reference to a class that extends `\GraphQL\Type\Definition\ScalarType`.
+  Reference to a class that extends `GraphQL\Type\Definition\ScalarType`.
   """
   class: String!
 ) on SCALAR
@@ -3231,7 +3513,7 @@ scalar DateTime
 Adds a scope to the query builder.
 
 The scope method will receive the client-given value of the argument as the second parameter.
-This also works with custom query builders, it simply calls its methods with the argument value.
+This also works with custom query builders, it calls its methods with the argument value.
 """
 directive @scope(
   """
@@ -3242,7 +3524,7 @@ directive @scope(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -3285,17 +3567,11 @@ directive @search(
 ) on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-Requires the installation of [Laravel Scout](https://laravel.com/docs/scout)
-and manual registration of the service provider in `config/app.php`:
+Requires the installation of [Laravel Scout](https://laravel.com/docs/scout).
+Register the service provider `Nuwave\Lighthouse\Scout\ScoutServiceProvider` manually, see [registering providers in Laravel](https://laravel.com/docs/providers#registering-providers).
 
-```php
-'providers' => [
-    \Nuwave\Lighthouse\Scout\ScoutServiceProvider::class,
-],
-```
-
-The `search()` method of the model is called with the value of the argument,
-using the driver you configured for Scout.
+The model `search()` method is called with the argument value.
+It uses the Scout driver you configured.
 
 ```graphql
 type Query {
@@ -3303,11 +3579,17 @@ type Query {
 }
 ```
 
-The [@search](#search) directive only works in combination with filter directives that
-implement the interface `Nuwave\Lighthouse\Scout\ScoutBuilderDirective`:
+The [@search](#search) directive only works in combination with filter directives that implement the interface `Nuwave\Lighthouse\Scout\ScoutBuilderDirective`:
 
 - [@eq](#eq)
 - [@softDeletes](#softdeletes)
+
+Scout is only activated if an argument annotated with [@search](#search) is present with a string value.
+Passing `null` behaves the same as leaving the argument out and falls back to a database query.
+
+With [@convertEmptyStringsToNull](#convertemptystringstonull), nullable `String` arguments with an empty string value may become `null`.
+Those do not activate Scout.
+If you need empty-string search behavior, prefer an explicit schema contract such as a dedicated search field or a non-null search argument.
 
 Normally the search will be performed using the index specified by the model's `searchableAs` method.
 However, in some situation a custom index might be needed, this can be achieved by using the argument `within`.
@@ -3326,11 +3608,11 @@ Includes the annotated element from the schema conditionally.
 """
 directive @show(
   """
-  Specify which environments include this element, e.g. ["testing"].
+  Specify which environments include this element, e.g. `["testing"]`.
   Compared against the value returned from `app()->environment()`.
   """
   env: [String!]!
-) repeatable on FIELD_DEFINITION
+) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION | OBJECT
 ```
 
 See [feature toggles](../digging-deeper/feature-toggles.md).
@@ -3340,8 +3622,7 @@ See [feature toggles](../digging-deeper/feature-toggles.md).
 ```graphql
 """
 Allows to filter if trashed elements should be fetched.
-This manipulates the schema by adding the argument
-`trashed: Trashed @trashed` to the field.
+This adds the argument `trashed: Trashed @trashed` to the field.
 """
 directive @softDeletes on FIELD_DEFINITION
 ```
@@ -3368,8 +3649,7 @@ Find out how the added filter works: [@trashed](#trashed)
 
 ```graphql
 """
-Merge the fields of a nested input object into the arguments of its parent
-when processing the field arguments given by a client.
+Merge the fields of a nested input object into the arguments of its parent when processing the field arguments given by a client.
 """
 directive @spread on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
@@ -3378,7 +3658,7 @@ You may use [@spread](#spread) on field arguments or on input object fields:
 
 ```graphql
 type Mutation {
-  updatePost(id: ID!, input: PostInput! @spread): Post @update
+  updatePost(id: ID!, input: PostInput! @spread): Post! @update
 }
 
 input PostInput {
@@ -3407,8 +3687,7 @@ mutation {
 }
 ```
 
-Internally, the arguments will be transformed into a flat structure before
-they are passed along to the resolver:
+Internally, the arguments are transformed into a flat structure before they are passed to the resolver:
 
 ```php
 [
@@ -3418,26 +3697,25 @@ they are passed along to the resolver:
 ]
 ```
 
-Note that Lighthouse spreads out the arguments **after** all other [ArgDirectives](../custom-directives/field-argument-directives)
-have been applied, e.g. validation, transformation.
+Lighthouse spreads out the arguments **after** all other [ArgDirectives](../custom-directives/field-argument-directives) have been applied, e.g. validation, transformation.
 
 ## @subscription
 
 ```graphql
 """
 Reference a class to handle the broadcasting of a subscription to clients.
-The given class must extend `\Nuwave\Lighthouse\Schema\Types\GraphQLSubscription`.
+The given class must extend `Nuwave\Lighthouse\Schema\Types\GraphQLSubscription`.
 """
 directive @subscription(
   """
-  A reference to a subclass of `\Nuwave\Lighthouse\Schema\Types\GraphQLSubscription`.
+  A reference to a subclass of `Nuwave\Lighthouse\Schema\Types\GraphQLSubscription`.
   """
   class: String!
 ) on FIELD_DEFINITION
 ```
 
-If you follow the default naming conventions for [defining subscription fields](../subscriptions/defining-fields.md)
-you do not need this directive. It is only useful if you need to override the default namespace.
+If you follow the default naming conventions for [defining subscription fields](../subscriptions/defining-fields.md), you do not need this directive.
+It is only useful if you need to override the default namespace.
 
 ```graphql
 type Subscription {
@@ -3450,7 +3728,8 @@ type Subscription {
 
 ```graphql
 """
-Sets rate limit to access the field. Does the same as ThrottleRequests Laravel Middleware.
+Limit the rate of access to the field.
+Works like the Laravel middleware `ThrottleRequests`.
 """
 directive @throttle(
   """
@@ -3475,11 +3754,12 @@ directive @throttle(
 ) on FIELD_DEFINITION
 ```
 
-Allows use Laravel throttling on a per-field basis. See [Laravel doc](https://laravel.com/docs/routing#rate-limiting)
-on how to configure named limiters.
+Allows use Laravel throttling on a per-field basis.
+See [Laravel doc](https://laravel.com/docs/routing#rate-limiting) on how to configure named limiters.
 
-Limiters that return `response` are not supported. Hashes are different from the ones of Laravel, so one can't use
-one named limiter to limit both Laravel route and GraphQL field.
+Limiters that return `response` are not supported.
+Hashes are different from the ones of Laravel.
+So one can't use one named limiter to limit both Laravel route and GraphQL field.
 
 ## @trashed
 
@@ -3490,13 +3770,12 @@ Allows to filter if trashed elements should be fetched.
 directive @trashed on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 The most convenient way to use this directive is through [@softDeletes](#softdeletes).
 
-If you want to add it manually, make sure the argument is of the
-enum type `Trashed`:
+If you want to add it manually, make sure the argument is of the enum type `Trashed`:
 
 ```graphql
 type Query {
@@ -3513,6 +3792,8 @@ Remove whitespace from the beginning and end of a given input.
 This can be used on:
 - a single argument or input field to sanitize that subtree
 - a field to trim all strings
+
+Lighthouse applies this to every field by default, through the `field_middleware` setting in `lighthouse.php`.
 """
 directive @trim on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 ```
@@ -3533,15 +3814,7 @@ type Mutation {
 }
 ```
 
-If you want this for all your fields, consider adding this directive to your
-global field middleware in `lighthouse.php`:
-
-```php
-    'field_middleware' => [
-        \Nuwave\Lighthouse\Schema\Directives\TrimDirective::class,
-        ...
-    ],
-```
+The default `field_middleware` setting in `lighthouse.php` applies this directive to every field.
 
 ## @union
 
@@ -3559,8 +3832,8 @@ directive @union(
 ) on UNION
 ```
 
-Make sure you read the [basics about Unions](../the-basics/types.md#union) before deciding
-to use this directive, you probably don't need it.
+Read the [basics about Unions](../the-basics/types.md#union) before deciding to use this directive.
+You probably do not need it.
 
 ```graphql
 type User {
@@ -3576,8 +3849,8 @@ union Person @union(resolveType: "App\\GraphQL\\Unions\\Person@resolveType") =
   | Employee
 ```
 
-The function receives the value of the parent field as its single argument and must
-resolve an Object Type from Lighthouse's `TypeRegistry`.
+The function receives the value of the parent field as its single argument.
+It must resolve an Object Type from Lighthouse `TypeRegistry`.
 
 ```php
 namespace App\GraphQL\Unions;
@@ -3600,7 +3873,7 @@ final class Person
      */
     public function resolveType(mixed $root, GraphQLContext $context, ResolveInfo $resolveInfo): Type
     {
-        // TODO implement your own resolver logic - if the default is fine, just delete this class
+        // TODO implement your own resolver logic - if the default is fine, delete this class
     }
 }
 ```
@@ -3609,7 +3882,7 @@ final class Person
 
 ```graphql
 """
-Update an Eloquent model with the input values of the field.
+Update an Eloquent model with the given arguments.
 """
 directive @update(
   """
@@ -3620,8 +3893,7 @@ directive @update(
 
   """
   Specify the name of the relation on the parent model.
-  This is only needed when using this directive as a nested arg
-  resolver and if the name of the relation is not the arg name.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
   """
   relation: String
 ) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
@@ -3631,7 +3903,7 @@ Use it on a root mutation field that returns an instance of the Model.
 
 ```graphql
 type Mutation {
-  updatePost(id: ID!, content: String): Post @update
+  updatePost(id: ID!, content: String): Post! @update
 }
 ```
 
@@ -3640,28 +3912,62 @@ Client libraries such as Apollo base their caching mechanism on that assumption.
 
 ```graphql
 type Mutation {
-  updatePost(id: ID! @rename(attribute: "post_id"), content: String): Post
+  updatePost(id: ID! @rename(attribute: "post_id"), content: String): Post!
     @update
 }
 ```
 
-If the name of the Eloquent model does not match the return type of the field,
-or is located in a non-default namespace, set it with the `model` argument.
+If the name of the Eloquent model does not match the return type of the field, set it with the `model` argument.
+If the model is in a non-default namespace, also set it with the `model` argument.
 
 ```graphql
 type Mutation {
-  updateAuthor(id: ID!, name: String): Author @update(model: "App\\User")
+  updateAuthor(id: ID!, name: String): Author! @update(model: "App\\User")
 }
 ```
 
 This directive can also be used as a [nested arg resolver](../concepts/arg-resolvers.md).
 
+## @updateMany
+
+```graphql
+"""
+Update multiple Eloquent models with the given arguments.
+"""
+directive @updateMany(
+  """
+  Specify the class name of the model to use.
+  This is only needed when the default model detection does not work.
+  """
+  model: String
+
+  """
+  Specify the name of the relation on the parent model.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
+  """
+  relation: String
+) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+```
+
+When used on a field, it must have exactly one argument where the type is a non-null list of input objects.
+
+```graphql
+type Mutation {
+  updatePosts(inputs: [UpdatePostInput!]!): [Post!]! @updateMany
+}
+
+input UpdatePostInput {
+  id: ID!
+  title: String
+}
+```
+
 ## @upload
 
 ```graphql
 """
-Uploads given file to storage, removes the argument and sets
-the returned path to the attribute key provided.
+Upload the given file to storage and remove the argument.
+The returned path is set to the given attribute key.
 
 This does not change the schema from a client perspective.
 """
@@ -3690,7 +3996,7 @@ For example, you want to pass in a user avatar, have that file uploaded and the 
 type Mutation {
   createUser(
     avatar: Upload @upload(disk: "public", path: "images/avatars", public: true)
-  ): User @create
+  ): User! @create
 }
 
 type User {
@@ -3702,7 +4008,7 @@ type User {
 
 ```graphql
 """
-Create or update an Eloquent model with the input values of the field.
+Create or update an Eloquent model with the given arguments.
 """
 directive @upsert(
   """
@@ -3712,25 +4018,97 @@ directive @upsert(
   model: String
 
   """
+  Specify the columns by which to upsert the model.
+  Optional, by default `id` or the primary key of the model are used.
+  """
+  identifyingColumns: [String!]
+
+  """
   Specify the name of the relation on the parent model.
-  This is only needed when using this directive as a nested arg
-  resolver and if the name of the relation is not the arg name.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
   """
   relation: String
 ) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-Lighthouse will try to fetch the model by its primary key, just like [@update](#update).
+Lighthouse will try to fetch the model by its primary key, like [@update](#update).
 If the model doesn't exist, it will be newly created with a given `id`.
 In case no `id` is specified, an auto-generated fresh ID will be used instead.
 
 ```graphql
 type Mutation {
-  upsertPost(post_id: ID!, content: String): Post @upsert
+  upsertPost(id: ID, content: String!): Post! @upsert
+}
+```
+
+When you pass `identifyingColumns`, Lighthouse will first try to match an existing model through those columns and only then fall back to `id`.
+All configured identifying columns must be present with non-null values, otherwise the upsert fails with a GraphQL error.
+
+```graphql
+type Mutation {
+  upsertUser(email: String!, name: String!): User!
+    @upsert(identifyingColumns: ["email"])
 }
 ```
 
 This directive can also be used as a [nested arg resolver](../concepts/arg-resolvers.md).
+
+## @upsertMany
+
+```graphql
+"""
+Create or update multiple Eloquent models with given arguments.
+"""
+directive @upsertMany(
+  """
+  Specify the class name of the model to use.
+  This is only needed when the default model detection does not work.
+  """
+  model: String
+
+  """
+  Specify the columns by which to upsert the model.
+  Optional, by default `id` or the primary key of the model are used.
+  """
+  identifyingColumns: [String!]
+
+  """
+  Specify the name of the relation on the parent model.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
+  """
+  relation: String
+) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+```
+
+When used on a field, it must have exactly one argument where the type is a non-null list of input objects.
+
+```graphql
+type Mutation {
+  upsertPosts(inputs: [UpsertPostInput!]!): [Post!]! @upsertMany
+}
+
+input UpsertPostInput {
+  id: ID
+  title: String!
+}
+```
+
+You can also use `identifyingColumns` with `@upsertMany`:
+
+```graphql
+type Mutation {
+  upsertUsers(inputs: [UpsertUserInput!]!): [User!]!
+    @upsertMany(identifyingColumns: ["email"])
+}
+
+input UpsertUserInput {
+  email: String!
+  name: String!
+}
+```
+
+For `@upsertMany`, every input item must have non-null values for all configured identifying columns.
+Otherwise, the upsert fails with a GraphQL error.
 
 ## @validator
 
@@ -3742,9 +4120,8 @@ directive @validator(
   """
   The name of the class to use.
 
-  If defined on an input, this defaults to a class called `{$inputName}Validator` in the
-  default validator namespace. For fields, it uses the namespace of the parent type
-  and the field name: `{$parent}\{$field}Validator`.
+  If defined on an input, this defaults to a class called `{$inputName}Validator` in the default validator namespace.
+  For fields, it uses the namespace of the parent type and the field name: `{$parent}\{$field}Validator`.
   """
   class: String
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION | INPUT_OBJECT
@@ -3794,7 +4171,7 @@ Any constant literal value: https://graphql.github.io/graphql-spec/draft/#sec-In
 scalar WhereValue
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 You can specify simple operators:
@@ -3865,10 +4242,10 @@ directive @whereAuth(
 ) on FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
-The following query returns all posts that belong to the currently authenticated user.  
+The following query returns all posts that belong to the currently authenticated user.
 Behind the scenes it is using a `whereHas` query.
 
 ```graphql
@@ -3883,8 +4260,7 @@ type Query {
 """
 Verify that a column's value is between two values.
 
-The type of the input value this is defined upon should be
-an `input` object with two fields.
+The type of the argument or input field should be an `input` object with two fields.
 """
 directive @whereBetween(
   """
@@ -3895,7 +4271,7 @@ directive @whereBetween(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 This example defines an `input` to filter that a value is between two dates.
@@ -3911,8 +4287,8 @@ input DateRange {
 }
 ```
 
-You may use any custom `input` type for the argument. Make sure it has
-exactly two required fields to ensure the query is valid.
+You may use any custom `input` type for the argument.
+Make sure it has exactly two required fields to ensure the query is valid.
 
 ## @whereConditions
 
@@ -3937,7 +4313,7 @@ directive @whereJsonContains(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -3993,8 +4369,7 @@ type Mutation {
 """
 Verify that a column's value lies outside two values.
 
-The type of the input value this is defined upon should be
-an `input` object with two fields.
+The type of the argument or input field should be an `input` object with two fields.
 """
 directive @whereNotBetween(
   """
@@ -4005,7 +4380,7 @@ directive @whereNotBetween(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -4042,7 +4417,7 @@ directive @whereNotNull(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -4072,7 +4447,7 @@ directive @whereNull(
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION
 ```
 
-> This directive only works if the field resolver passes its builder through a call to `$resolveInfo->enhanceBuilder()`.
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
 > Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
 
 ```graphql
@@ -4089,8 +4464,8 @@ Eager-load an Eloquent relation.
 """
 directive @with(
   """
-  Specify the relationship method name in the model class,
-  if it is named different from the field in the schema.
+  Specify the relationship method name in the model class.
+  Only necessary if it is named differently from the field in the schema.
   """
   relation: String
 
@@ -4101,8 +4476,8 @@ directive @with(
 ) repeatable on FIELD_DEFINITION
 ```
 
-This can be a useful optimization for fields that are not returned directly
-but rather used for resolving other fields.
+This can be a useful optimization for fields that are not returned directly.
+It is useful when fields are only used to resolve other fields.
 
 ```graphql
 type User {
@@ -4110,8 +4485,7 @@ type User {
 }
 ```
 
-If you just want to return the relation itself as-is,
-look into [handling Eloquent relationships](../eloquent/relationships.md).
+To return the relation as-is, see [handling Eloquent relationships](../eloquent/relationships.md).
 
 ## @withCount
 
@@ -4119,9 +4493,9 @@ look into [handling Eloquent relationships](../eloquent/relationships.md).
 """
 Eager-load the count of an Eloquent relation if the field is queried.
 
-Note that this does not return a value for the field, the count is simply
-prefetched, assuming it is used to compute the field value. Use `@count`
-if the field should simply return the relation count.
+This does not return a value for the field.
+It only prefetches the count, assuming the field value is computed from it.
+Use `@count` to return the relation count as the field value.
 """
 directive @withCount(
   """
@@ -4144,4 +4518,46 @@ type User {
 }
 ```
 
-If you just want to return the count itself as-is, use [@count](#count).
+To return the count as-is, use [@count](#count).
+
+## @withoutGlobalScopes
+
+```graphql
+"""
+Omit any number of global scopes from the query builder.
+
+This directive should be used on arguments of type `Boolean`.
+The scopes will be removed only if `true` is passed by the client.
+"""
+directive @withoutGlobalScopes(
+  """
+  The names of the global scopes to omit.
+  """
+  names: [String!]!
+) on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
+```
+
+> This directive only works when the field resolver passes its builder through `$resolveInfo->enhanceBuilder()`.
+> Built-in field resolver directives that query the database do this, such as [@all](#all) or [@hasMany](#hasmany).
+
+```php
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+
+final class Post extends Model
+{
+    protected static function booted(): void
+    {
+        self::addGlobalScope('scheduled', fn (Builder $query): Builder => $query
+            ->whereNotNull('schedule_at'));
+    }
+}
+```
+
+```graphql
+type Query {
+  posts(
+    includeUnscheduled: Boolean @withoutGlobalScopes(names: ["scheduled"])
+  ): [Post!]! @all
+}
+```

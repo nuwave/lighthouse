@@ -66,7 +66,7 @@ DESCRIPTION;
         $keyFieldsSelections = $entityResolverProvider->keyFieldsSelections($definition);
         $entityResolverProvider->firstSatisfiedKeyFields($keyFieldsSelections, $value);
 
-        // Ensure we actually have a resolver for the type available
+        // Ensure we have a resolver for the type available
         $entityResolverProvider->resolver($typename);
 
         // @phpstan-ignore-next-line type inference is too weak
@@ -74,7 +74,7 @@ DESCRIPTION;
     }
 
     /** @return array{__typename: string} */
-    public function parseLiteral($valueNode, array $variables = null): array
+    public function parseLiteral($valueNode, ?array $variables = null): array
     {
         return $this->parseValue(
             AST::valueFromASTUntyped($valueNode),

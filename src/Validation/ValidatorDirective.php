@@ -37,9 +37,8 @@ directive @validator(
   """
   The name of the class to use.
 
-  If defined on an input, this defaults to a class called `{$inputName}Validator` in the
-  default validator namespace. For fields, it uses the namespace of the parent type
-  and the field name: `{$parent}\{$field}Validator`.
+  If defined on an input, this defaults to a class called `{$inputName}Validator` in the default validator namespace.
+  For fields, it uses the namespace of the parent type and the field name: `{$parent}\{$field}Validator`.
   """
   class: String
 ) repeatable on ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION | FIELD_DEFINITION | INPUT_OBJECT
@@ -110,7 +109,7 @@ GRAPHQL;
      *
      * @param  (\GraphQL\Language\AST\TypeDefinitionNode&\GraphQL\Language\AST\Node)|\GraphQL\Language\AST\FieldDefinitionNode  $definition
      */
-    protected function setFullClassnameOnDirective(Node &$definition, string $classCandidate): void
+    protected function setFullClassnameOnDirective(Node $definition, string $classCandidate): void
     {
         $validatorClass = $this->namespaceValidatorClass($classCandidate);
 

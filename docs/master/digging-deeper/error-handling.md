@@ -1,23 +1,46 @@
 # Error Handling
 
-Most of the error handling in Lighthouse is pretty closely based upon **webonyx/graphql-php**,
-so you can find a lot of valuable information [in their documentation](https://webonyx.github.io/graphql-php/error-handling).
+Most of the error handling in Lighthouse is pretty closely based upon **webonyx/graphql-php**.
+You can find a lot of valuable information [in their documentation](https://webonyx.github.io/graphql-php/error-handling).
 
 ## User-friendly Errors
 
-In a production setting, error messages should not be shown to the user by default
-to prevent information leaking. In some cases however, you may want to display an
-explicit error message to the user.
+In a production setting, error messages should not be shown to the user by default to prevent information leaking.
+In some cases however, you may want to display an explicit error message to the user.
 
-**webonyx/graphql-php** offers the [`GraphQL\Error\ClientAware`](https://github.com/webonyx/graphql-php/blob/master/src/Error/ClientAware.php) interface, that can
-be implemented by Exceptions to control how they are rendered to the client.
+**webonyx/graphql-php** offers the [`GraphQL\Error\ClientAware`](https://github.com/webonyx/graphql-php/blob/master/src/Error/ClientAware.php) interface.
+Can be implemented by Exceptions to control how they are rendered to the client.
 
 Head over their [Error Handling docs](https://webonyx.github.io/graphql-php/error-handling) to learn more.
 
+## Error Reporting
+
+Lighthouse will catch exceptions thrown during the execution of a query and return them as part of the response.
+
+The default configuration includes the error handler `Nuwave\Lighthouse\Execution\ReportingErrorHandler`.
+It reports non-client-safe errors through the default Laravel exception handler.
+
+Client-safe errors are assumed to be something that:
+
+- a client can understand and handle
+- were caused by client misuse, e.g. wrong syntax, authentication, validation
+
+Thus, they are typically not actionable for server developers.
+
+To also report client-safe errors, replace `Nuwave\Lighthouse\Execution\ReportingErrorHandler` with `Nuwave\Lighthouse\Execution\AlwaysReportingErrorHandler` in the `lighthouse.php` config:
+
+```diff
+'error_handlers' => [
+-    Nuwave\Lighthouse\Execution\ReportingErrorHandler::class,
++    Nuwave\Lighthouse\Execution\AlwaysReportingErrorHandler::class,
+],
+```
+
+`Nuwave\Lighthouse\Execution\AlwaysReportingErrorHandler` reports all errors through the default Laravel exception handler, regardless of client-safety.
+
 ## Additional Error Information
 
-The interface [`GraphQL\Error\ProvidesExtensions`](https://github.com/webonyx/graphql-php/blob/master/src/Error/ProvidesExtensions.php)
-may be implemented to add more information than just an error message to the rendered error output.
+The interface [`GraphQL\Error\ProvidesExtensions`](https://github.com/webonyx/graphql-php/blob/master/src/Error/ProvidesExtensions.php) may be implemented to add more information than an error message to the rendered error output.
 
 This custom exception contains information about the reason the exception was thrown:
 
@@ -63,8 +86,7 @@ final class CustomException extends Exception implements ClientAware, ProvidesEx
 }
 ```
 
-Now you can just throw that Exception somewhere in your code, for example your resolver,
-and it will display additional error output.
+Now you can throw that Exception somewhere in your code, for example in your resolver, and it will display additional error output.
 
 ```php
 namespace App\GraphQL\Queries;
@@ -116,12 +138,11 @@ Add them to your `lighthouse.php` config file, for example:
 ```php
 'error_handlers' => [
     \App\GraphQL\CountErrorHandler::class,
-    \Nuwave\Lighthouse\Execution\ValidationErrorHandler::class,
-    \Nuwave\Lighthouse\Execution\ReportingErrorHandler::class,
+    ...
 ],
 ```
 
-An error handler class must implement [`\Nuwave\Lighthouse\Execution\ErrorHandler`](https://github.com/nuwave/lighthouse/blob/master/src/Execution/ErrorHandler.php)
+An error handler class must implement [`Nuwave\Lighthouse\Execution\ErrorHandler`](https://github.com/nuwave/lighthouse/blob/master/src/Execution/ErrorHandler.php)
 
 ```php
 namespace App\GraphQL;
@@ -149,11 +170,9 @@ final class CountErrorHandler implements ErrorHandler
 
 ## Partial Errors
 
-As a GraphQL query may return a partial result, you may not always want to abort
-execution immediately after an error occurred.
+As a GraphQL query may return a partial result, you may not always want to abort execution immediately after an error occurred.
 
-Use the [`ErrorPool`](https://github.com/nuwave/lighthouse/blob/master/src/Execution/ErrorPool.php)
-when you want to collect multiple errors before returning a result.
+Use the [`ErrorPool`](https://github.com/nuwave/lighthouse/blob/master/src/Execution/ErrorPool.php) when you want to collect multiple errors before returning a result.
 
 ```php
 try {

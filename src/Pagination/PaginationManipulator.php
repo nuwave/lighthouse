@@ -7,6 +7,8 @@ use GraphQL\Language\AST\InterfaceTypeDefinitionNode;
 use GraphQL\Language\AST\NonNullTypeNode;
 use GraphQL\Language\AST\ObjectTypeDefinitionNode;
 use GraphQL\Language\Parser;
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Foundation\Application;
 use Nuwave\Lighthouse\CacheControl\CacheControlServiceProvider;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Federation\FederationHelper;
@@ -20,9 +22,8 @@ class PaginationManipulator
     /**
      * The class name of the model that is returned from the field.
      *
-     * Might not be present if we are creating a paginated field
-     * for a relation, as the model is not required for resolving
-     * that directive and the user may choose a different type.
+     * This might not be present when creating a paginated field for a relation.
+     * The model is not required for resolving that directive, and the user may choose a different type.
      *
      * @var class-string<\Illuminate\Database\Eloquent\Model>|null
      */
@@ -54,9 +55,9 @@ class PaginationManipulator
         PaginationType $paginationType,
         FieldDefinitionNode &$fieldDefinition,
         ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType,
-        int $defaultCount = null,
-        int $maxCount = null,
-        ObjectTypeDefinitionNode $edgeType = null,
+        ?int $defaultCount = null,
+        ?int $maxCount = null,
+        ?ObjectTypeDefinitionNode $edgeType = null,
     ): void {
         if ($paginationType->isConnection()) {
             $this->registerConnection($fieldDefinition, $parentType, $paginationType, $defaultCount, $maxCount, $edgeType);
@@ -71,9 +72,9 @@ class PaginationManipulator
         FieldDefinitionNode &$fieldDefinition,
         ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType,
         PaginationType $paginationType,
-        int $defaultCount = null,
-        int $maxCount = null,
-        ObjectTypeDefinitionNode $edgeType = null,
+        ?int $defaultCount = null,
+        ?int $maxCount = null,
+        ?ObjectTypeDefinitionNode $edgeType = null,
     ): void {
         $pageInfoNode = $this->pageInfo();
         if (! isset($this->documentAST->types[$pageInfoNode->getName()->value])) {
@@ -163,8 +164,8 @@ GRAPHQL
         FieldDefinitionNode &$fieldDefinition,
         ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType,
         PaginationType $paginationType,
-        int $defaultCount = null,
-        int $maxCount = null,
+        ?int $defaultCount = null,
+        ?int $maxCount = null,
     ): void {
         $paginatorInfoNode = $this->paginatorInfo();
         if (! isset($this->documentAST->types[$paginatorInfoNode->getName()->value])) {
@@ -203,8 +204,8 @@ GRAPHQL
         FieldDefinitionNode &$fieldDefinition,
         ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType,
         PaginationType $paginationType,
-        int $defaultCount = null,
-        int $maxCount = null,
+        ?int $defaultCount = null,
+        ?int $maxCount = null,
     ): void {
         $simplePaginatorInfoNode = $this->simplePaginatorInfo();
         if (! isset($this->documentAST->types[$simplePaginatorInfoNode->getName()->value])) {
@@ -240,7 +241,7 @@ GRAPHQL
     }
 
     /** Build the count argument definition string, considering default and max values. */
-    protected static function countArgument(int $defaultCount = null, int $maxCount = null): string
+    protected static function countArgument(?int $defaultCount = null, ?int $maxCount = null): string
     {
         $description = '"Limits number of fetched items.';
         if ($maxCount) {
@@ -362,13 +363,16 @@ GRAPHQL
      * If cache control is used, inherit the max age set in the parent field.
      *
      * Pagination adds the nested fields `paginatorInfo` and `data`.
-     * Cache control identifies this as a new entity, but it should actually not affect the HTTP cache header values.
-     * Therefore, the @cacheControl directive is applied to inherit whatever max age the parent field set.
+     * Cache control identifies this as a new entity.
+     * It should not affect HTTP cache header values.
+     * Therefore, the @cacheControl directive is applied.
+     * It inherits whatever max age the parent field set.
      */
     private function maybeInheritCacheControlDirective(): string
     {
-        // Not using Illuminate\Container\Container::getInstance() here as it causes PHPStan issues
-        if (app()->providerIsLoaded(CacheControlServiceProvider::class)) {
+        $app = Container::getInstance();
+        assert($app instanceof Application);
+        if ($app->providerIsLoaded(CacheControlServiceProvider::class)) {
             return /** @lang GraphQL */ '@cacheControl(inheritMaxAge: true)';
         }
 
@@ -378,7 +382,9 @@ GRAPHQL
     /** If federation v2 is used, add the @shareable directive to the pagination generic types. */
     private function maybeAddShareableDirective(): string
     {
-        if (app()->providerIsLoaded(FederationServiceProvider::class) && FederationHelper::isUsingFederationV2($this->documentAST)) {
+        $app = Container::getInstance();
+        assert($app instanceof Application);
+        if ($app->providerIsLoaded(FederationServiceProvider::class) && FederationHelper::isUsingFederationV2($this->documentAST)) {
             return /** @lang GraphQL */ '@shareable';
         }
 

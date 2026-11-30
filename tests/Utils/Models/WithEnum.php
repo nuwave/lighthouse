@@ -17,13 +17,12 @@ use Tests\Utils\LaravelEnums\AOrB;
  *
  * Scopes
  *
- * @method static \Illuminate\Database\Eloquent\Builder&static byType(AOrB $aOrB)
+ * @method static \Illuminate\Database\Eloquent\Builder<self> byType(AOrB $aOrB)
  */
 final class WithEnum extends Model
 {
     public $timestamps = false;
 
-    // @phpstan-ignore-next-line iterable type missing in Laravel 9.0.0
     protected $casts = [
         'type' => AOrB::class,
     ];

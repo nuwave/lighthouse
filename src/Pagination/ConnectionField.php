@@ -14,7 +14,7 @@ use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 class ConnectionField
 {
     /**
-     * @param  \Illuminate\Contracts\Pagination\LengthAwarePaginator<mixed>  $paginator
+     * @param  \Illuminate\Contracts\Pagination\LengthAwarePaginator<*, *>  $paginator
      *
      * @return array{
      *     hasNextPage: bool,
@@ -52,7 +52,7 @@ class ConnectionField
     }
 
     /**
-     * @param  \Illuminate\Contracts\Pagination\Paginator<mixed>  $paginator
+     * @param  \Illuminate\Contracts\Pagination\Paginator<*, *>  $paginator
      * @param  array<string, mixed>  $args
      *
      * @return Collection<int, array<string, mixed>>
@@ -85,9 +85,12 @@ class ConnectionField
                         $data['node'] = $item;
                         break;
 
+                    case 'pivot':
+                        $data['pivot'] = $item->pivot;
+                        break;
+
                     default:
-                        // All other fields on the return type are assumed to be part
-                        // of the edge, so we try to locate them in the pivot attribute
+                        // All other fields on the return type are assumed to be part of the edge, so we try to locate them in the pivot attribute
                         if (isset($item->pivot->{$field->name})) {
                             $data[$field->name] = $item->pivot->{$field->name};
                         }

@@ -2,6 +2,7 @@
 
 namespace Nuwave\Lighthouse\Auth;
 
+use GraphQL\Executor\Promise\Adapter\SyncPromise;
 use Illuminate\Contracts\Auth\Access\Gate;
 use Nuwave\Lighthouse\Exceptions\AuthorizationException;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
@@ -33,8 +34,7 @@ abstract class BaseCanDirective extends BaseDirective implements FieldMiddleware
   """
   Statically defined arguments that are passed to `Gate::check`.
 
-  You may pass arbitrary GraphQL literals,
-  e.g.: [1, 2, 3] or { foo: "bar" }
+  You may pass any GraphQL literal, e.g. `[1, 2, 3]` or `{ foo: "bar" }`.
   """
   args: CanArgs
 
@@ -46,7 +46,7 @@ abstract class BaseCanDirective extends BaseDirective implements FieldMiddleware
   """
   Value to return if the user is not authorized and `action` is `RETURN_VALUE`.
   """
-  returnValue: CanArgs
+  returnValue: CanReturnValue
 GRAPHQL;
     }
 
@@ -54,9 +54,16 @@ GRAPHQL;
     {
         return /** @lang GraphQL */ <<<'GRAPHQL'
 """
-Any constant literal value: https://graphql.github.io/graphql-spec/draft/#sec-Input-Values
+Any constant literal value.
+See https://graphql.github.io/graphql-spec/draft/#sec-Input-Values.
 """
 scalar CanArgs
+
+"""
+Any constant literal value.
+See https://graphql.github.io/graphql-spec/draft/#sec-Input-Values.
+"""
+scalar CanReturnValue
 
 enum CanAction {
     """
@@ -70,7 +77,7 @@ enum CanAction {
     EXCEPTION_NOT_AUTHORIZED
 
     """
-    Return the value specified in `value` argument to conceal the real error.
+    Return the value specified in the `returnValue` directive argument to conceal the real error.
     """
     RETURN_VALUE
 }
@@ -86,26 +93,55 @@ GRAPHQL;
             $gate = $this->gate->forUser($context->user());
             $checkArguments = $this->buildCheckArguments($args);
             $authorizeModel = fn (mixed $model) => $this->authorizeModel($gate, $ability, $model, $checkArguments);
+            $hasResolved = false;
+            $trackedResolver = static function () use (&$hasResolved, $resolver) {
+                $hasResolved = true;
+
+                return $resolver(...func_get_args());
+            };
 
             try {
-                return $this->authorizeRequest($root, $args, $context, $resolveInfo, $resolver, $authorizeModel);
+                $resolved = $this->authorizeRequest($root, $args, $context, $resolveInfo, $trackedResolver, $authorizeModel);
+                if ($hasResolved) {
+                    // A batch loaded relation resolves to a promise, so authorization runs when that promise is fulfilled, which is after this try-catch has been left.
+                    // Handle its failure the same way to keep `action` meaningful either way.
+                    return $resolved instanceof SyncPromise
+                        ? $resolved->then(null, fn (\Throwable $throwable): mixed => $this->handleAuthorizationFailure($throwable))
+                        : $resolved;
+                }
             } catch (\Throwable $throwable) {
-                $action = $this->directiveArgValue('action');
-                if ($action === 'EXCEPTION_NOT_AUTHORIZED') {
-                    throw new AuthorizationException();
-                }
-
-                if ($action === 'RETURN_VALUE') {
-                    return $this->directiveArgValue('returnValue');
-                }
-
-                throw $throwable;
+                return $this->handleAuthorizationFailure($throwable);
             }
+
+            // Try to resolve the field outside the authorization try-catch block to avoid catching resolver exceptions.
+            return $resolver($root, $args, $context, $resolveInfo);
         });
     }
 
+    /** Apply the configured `action` to an authorization failure. */
+    protected function handleAuthorizationFailure(\Throwable $throwable): mixed
+    {
+        $action = $this->directiveArgValue('action');
+
+        if ($action === 'EXCEPTION_NOT_AUTHORIZED') {
+            throw new AuthorizationException(AuthorizationException::MESSAGE, $throwable->getCode(), $throwable);
+        }
+
+        if ($action === 'RETURN_VALUE') {
+            return $this->directiveArgValue('returnValue');
+        }
+
+        throw $throwable;
+    }
+
     /**
-     * Authorizes request and resolves the field.
+     * Authorizes request and optionally resolves the field.
+     *
+     * This method is called inside the authorization try-catch block.
+     * Resolving the field here is optional.
+     * It will be done outside the try-catch block if this method does not resolve it.
+     * Resolving inside this method means any exceptions thrown by the resolver are caught.
+     * Those exceptions are handled according to the `action` argument.
      *
      * @phpstan-import-type Resolver from \Nuwave\Lighthouse\Schema\Values\FieldValue as Resolver
      *
@@ -121,8 +157,7 @@ GRAPHQL;
      */
     protected function authorizeModel(Gate $gate, string|array $ability, mixed $model, array $arguments): void
     {
-        // The signature of the second argument `$arguments` of `Gate::check`
-        // should be [modelClassName, additionalArg, additionalArg...]
+        // The signature of the second argument `$arguments` of `Gate::check` should be [modelClassName, additionalArg, additionalArg...]
         array_unshift($arguments, $model);
 
         Utils::applyEach(

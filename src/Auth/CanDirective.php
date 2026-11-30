@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Exceptions\AuthorizationException;
+use Nuwave\Lighthouse\Exceptions\ClientSafeModelNotFoundException;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\Resolved;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
@@ -28,7 +29,9 @@ use Nuwave\Lighthouse\Support\Contracts\FieldMiddleware;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Nuwave\Lighthouse\Support\Utils;
 
-/** @deprecated TODO remove with v7 */
+/**
+ * @deprecated TODO remove with v7
+ */
 class CanDirective extends BaseDirective implements FieldMiddleware, FieldManipulator
 {
     public function __construct(
@@ -41,8 +44,7 @@ class CanDirective extends BaseDirective implements FieldMiddleware, FieldManipu
 """
 Check a Laravel Policy to ensure the current user is authorized to access a field.
 
-When `injectArgs` and `args` are used together, the client given
-arguments will be passed before the static args.
+When `injectArgs` and `args` are used together, the client-given arguments are passed before the static args.
 """
 directive @can(
   """
@@ -72,14 +74,15 @@ directive @can(
   """
   Statically defined arguments that are passed to `Gate::check`.
 
-  You may pass arbitrary GraphQL literals,
-  e.g.: [1, 2, 3] or { foo: "bar" }
+  You may pass any GraphQL literal, e.g. `[1, 2, 3]` or `{ foo: "bar" }`.
+
+  CanArgs pseudo-scalar is defined in BaseCanDirective.
   """
   args: CanArgs
 
   """
-  Query for specific model instances to check the policy against, using arguments
-  with directives that add constraints to the query builder, such as `@eq`.
+  Query for specific model instances to check the policy against.
+  Use arguments with directives that add constraints to the query builder, such as `@eq`.
 
   Mutually exclusive with `resolved`, `find`, and `root`.
   """
@@ -91,8 +94,7 @@ directive @can(
   scopes: [String!]
 
   """
-  If your policy checks against specific model instances, specify
-  the name of the field argument that contains its primary key(s).
+  If your policy checks against specific model instances, specify the name of the field argument that contains their primary key(s).
 
   You may pass the string in dot notation to use nested inputs.
 
@@ -112,11 +114,6 @@ directive @can(
   """
   root: Boolean! = false
 ) repeatable on FIELD_DEFINITION
-
-"""
-Any constant literal value: https://graphql.github.io/graphql-spec/draft/#sec-Input-Values
-"""
-scalar CanArgs
 GRAPHQL;
     }
 
@@ -163,7 +160,7 @@ GRAPHQL;
     protected function modelsToCheck(mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): iterable
     {
         if ($this->directiveArgValue('query')) {
-            return $resolveInfo
+            return $resolveInfo // @phpstan-ignore return.type (generic of Builder type is erased through enhanceBuilder)
                 ->enhanceBuilder(
                     $this->getModelClass()::query(),
                     $this->directiveArgValue('scopes', []),
@@ -220,7 +217,7 @@ GRAPHQL;
                     ? $enhancedBuilder->findOrFail($findValue)
                     : $enhancedBuilder->find($findValue);
             } catch (ModelNotFoundException $modelNotFoundException) {
-                throw new Error($modelNotFoundException->getMessage());
+                throw ClientSafeModelNotFoundException::fromLaravel($modelNotFoundException);
             }
 
             if ($modelOrModels instanceof Model) {
@@ -248,8 +245,7 @@ GRAPHQL;
      */
     protected function authorize(Gate $gate, string|array $ability, string|Model|null $model, array $arguments): void
     {
-        // The signature of the second argument `$arguments` of `Gate::check`
-        // should be [modelClassName, additionalArg, additionalArg...]
+        // The signature of the second argument `$arguments` of `Gate::check` should be [modelClassName, additionalArg, additionalArg...]
         array_unshift($arguments, $model);
 
         Utils::applyEach(

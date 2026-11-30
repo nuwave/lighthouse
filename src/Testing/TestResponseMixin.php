@@ -8,14 +8,14 @@ use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Mockery\LegacyMockInterface;
 use Mockery\MockInterface;
-use Nuwave\Lighthouse\Subscriptions\BroadcastManager;
+use Nuwave\Lighthouse\Subscriptions\BroadcastDriverManager;
 use Nuwave\Lighthouse\Subscriptions\Contracts\Broadcaster;
 use Nuwave\Lighthouse\Subscriptions\Subscriber;
 use PHPUnit\Framework\Assert;
 use PHPUnit\Framework\TestCase;
 
 /**
- * @mixin \Illuminate\Testing\TestResponse
+ * @mixin \Illuminate\Testing\TestResponse<*>
  */
 class TestResponseMixin
 {
@@ -123,7 +123,6 @@ class TestResponseMixin
             Assert::assertTrue(method_exists($testClassInstance, 'postJson'), 'Expected the given $testClassInstance to use the trait Illuminate\\Foundation\\Testing\\Concerns\\MakesHttpRequests.');
 
             $testClassInstance
-                // @phpstan-ignore-next-line present in \Illuminate\Foundation\Testing\Concerns\MakesHttpRequests
                 ->postJson('graphql/subscriptions/auth', [
                     'channel_name' => $this->json('extensions.lighthouse_subscriptions.channel'),
                 ])
@@ -142,7 +141,6 @@ class TestResponseMixin
             Assert::assertTrue(method_exists($testClassInstance, 'postJson'), 'Expected the given $testClassInstance to use the trait Illuminate\\Foundation\\Testing\\Concerns\\MakesHttpRequests.');
 
             $testClassInstance
-                // @phpstan-ignore-next-line present in \Illuminate\Foundation\Testing\Concerns\MakesHttpRequests
                 ->postJson('graphql/subscriptions/auth', [
                     'channel_name' => $this->json('extensions.lighthouse_subscriptions.channel'),
                 ])
@@ -155,12 +153,12 @@ class TestResponseMixin
     public function graphQLSubscriptionMock(): \Closure
     {
         return function (): MockInterface {
-            $broadcastManager = Container::getInstance()->make(BroadcastManager::class);
-            assert($broadcastManager instanceof BroadcastManager);
-            $mock = $broadcastManager->driver();
-            assert($mock instanceof Broadcaster && $mock instanceof MockInterface);
+            $broadcastDriverManager = Container::getInstance()->make(BroadcastDriverManager::class);
 
-            return $mock;
+            $broadcastDriver = $broadcastDriverManager->driver();
+            assert($broadcastDriver instanceof Broadcaster && $broadcastDriver instanceof MockInterface);
+
+            return $broadcastDriver;
         };
     }
 
@@ -178,11 +176,10 @@ class TestResponseMixin
             assert($mock instanceof LegacyMockInterface); // @phpstan-ignore-line mixins are magical
 
             $broadcastedData = [];
-            $mock->shouldHaveReceived('broadcast', static function (Subscriber $subscriber, $data) use ($channel, &$broadcastedData): bool {
-                Assert::assertIsArray($data);
+            $mock->shouldHaveReceived('broadcast', static function (Subscriber $subscriber, array $data) use ($channel, &$broadcastedData): bool {
                 Assert::assertArrayHasKey('data', $data);
                 if ($channel === $subscriber->channel) {
-                    $broadcastedData[] = Arr::first($data['data']);
+                    $broadcastedData[] = Arr::first($data['data']); // @phpstan-ignore argument.templateType
                 }
 
                 return true;

@@ -9,15 +9,26 @@ use Illuminate\Database\Eloquent\Relations\HasOneOrMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
+use Nuwave\Lighthouse\Support\Contracts\PreSaveArgumentsAware;
+use Nuwave\Lighthouse\Support\Contracts\SaveAwareArgResolver;
 
-class SaveModel implements ArgResolver
+class SaveModel implements ArgResolver, PreSaveArgumentsAware
 {
+    /** @var list<\Nuwave\Lighthouse\Execution\Arguments\Argument> */
+    protected array $preSaveArguments = [];
+
     public function __construct(
-        /**
-         * @var \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>|null $parentRelation
-         */
+        /** @var \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>|null $parentRelation */
         protected ?Relation $parentRelation = null,
     ) {}
+
+    public function withPreSaveArguments(array $arguments): static
+    {
+        $clone = clone $this;
+        $clone->preSaveArguments = $arguments;
+
+        return $clone;
+    }
 
     /**
      * @param  Model  $model
@@ -25,9 +36,11 @@ class SaveModel implements ArgResolver
      */
     public function __invoke($model, $args): Model
     {
+        [$preSave, $remaining] = ArgPartitioner::preSaveNestedArgResolvers($args, $model);
+
         // Extract $morphTo first, as MorphTo extends BelongsTo
         [$morphTo, $remaining] = ArgPartitioner::relationMethods(
-            $args,
+            $remaining,
             $model,
             MorphTo::class,
         );
@@ -61,9 +74,17 @@ class SaveModel implements ArgResolver
             $morphToResolver($model, $nestedOperations->value);
         }
 
+        foreach ([
+            ...array_values($preSave->arguments),
+            ...$this->preSaveArguments,
+        ] as $preSaveArgument) {
+            $resolver = $preSaveArgument->resolver;
+            assert($resolver instanceof SaveAwareArgResolver, 'Resolver must be a SaveAwareArgResolver because we partitioned for it.');
+            $resolver($model, $preSaveArgument->value);
+        }
+
         if ($this->parentRelation instanceof HasOneOrMany) {
-            // If we are already resolving a nested create, we might
-            // already have an instance of the parent relation available.
+            // If we are already resolving a nested create, we might already have an instance of the parent relation available.
             // In that case, use it to set the current model as a child.
             $this->parentRelation->save($model);
 
@@ -73,13 +94,12 @@ class SaveModel implements ArgResolver
         $model->save();
 
         if ($this->parentRelation instanceof BelongsTo) {
-            $parentModel = $this->parentRelation->associate($model);
+            $childModel = $this->parentRelation->associate($model);
 
-            // If the parent Model does not exist (still to be saved),
-            // a save could break any pending belongsTo relations that still
-            // needs to be created and associated with the parent model
-            if ($parentModel->exists) {
-                $parentModel->save();
+            // If the child Model does not exist yet, saving it could break pending belongsTo relations.
+            // Those still need to be created and associated with it.
+            if ($childModel->exists) {
+                $childModel->save();
             }
         }
 

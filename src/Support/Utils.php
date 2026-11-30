@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Support;
 
 use Illuminate\Container\Container;
+use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 
@@ -14,7 +15,7 @@ class Utils
     /**
      * Attempt to find a given class in the given namespaces.
      *
-     * If the class itself exists, it is simply returned as is.
+     * If the class itself exists, it is returned as is.
      * Else, the given namespaces are tried in order.
      *
      * @param  array<string>  $namespacesToTry
@@ -118,7 +119,10 @@ class Utils
     public static function mapEachRecursive(callable $callback, mixed $valueOrValues): mixed
     {
         if (is_array($valueOrValues)) {
-            return array_map(static fn ($value) => static::mapEachRecursive($callback, $value), $valueOrValues);
+            return array_map(
+                static fn ($value): mixed => static::mapEachRecursive($callback, $value),
+                $valueOrValues,
+            );
         }
 
         return $callback($valueOrValues);
@@ -196,5 +200,69 @@ class Utils
         return preg_match('/^[a-zA-Z_]/', $name)
             ? $name
             : "_{$name}";
+    }
+
+    /**
+     * Write the contents to a file atomically.
+     *
+     * This is done by writing to a temporary file first and then renaming it.
+     *
+     * It circumvents the following issues:
+     * - large files not being written completely before being read
+     * - partial writes from other processes while we expect to read what we wrote
+     */
+    public static function atomicPut(Filesystem $filesystem, string $path, string $contents): void
+    {
+        $randomSuffix = bin2hex(random_bytes(6));
+        $tempPath = "{$path}.{$randomSuffix}";
+
+        try {
+            if ($filesystem->put(path: $tempPath, contents: $contents) === false) {
+                throw new \RuntimeException("Failed to write file {$tempPath}.");
+            }
+
+            if ($filesystem->move(path: $tempPath, target: $path) === false) {
+                throw new \RuntimeException("Failed to move file {$tempPath} to {$path}.");
+            }
+        } catch (\Throwable $throwable) {
+            // put() or move() may also throw an ErrorException converted from a PHP warning
+            $filesystem->delete($tempPath);
+
+            throw $throwable;
+        }
+    }
+
+    /**
+     * Require a PHP file that returns an array, or return null and delete it from disk and OPcache if it does not.
+     *
+     * @return array<mixed>|null
+     */
+    public static function requireArrayOrForget(Filesystem $filesystem, string $path): ?array
+    {
+        if (! $filesystem->exists($path)) {
+            return null;
+        }
+
+        try {
+            $contents = require $path;
+            if (is_array($contents)) {
+                return $contents;
+            }
+        } catch (\ErrorException|\Error) {
+        }
+
+        // TODO remove when dropping PHP 8.0, it can not invalidate deleted files
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($path, force: true);
+        }
+
+        $filesystem->delete($path);
+
+        // After deleting, so concurrent requests cannot recompile the invalid file
+        if (function_exists('opcache_invalidate')) {
+            opcache_invalidate($path, force: true);
+        }
+
+        return null;
     }
 }

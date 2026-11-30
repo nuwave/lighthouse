@@ -10,22 +10,21 @@ type Subscription {
 
 The quickest way to define such a field is through the `artisan` generator command:
 
-    php artisan lighthouse:subscription PostUpdated
+```shell
+php artisan lighthouse:subscription PostUpdated
+```
 
-Lighthouse will look for a class with the capitalized name of the field that
-is defined within the default subscription namespace.
-For example, the field `postUpdated` should have a corresponding class at
-`App\GraphQL\Subscriptions\PostUpdated`.
+Lighthouse will look for a class matching the capitalized name of the field within the default subscription namespace.
+For example, the field `postUpdated` should have a corresponding class at `App\GraphQL\Subscriptions\PostUpdated`.
 
-All subscription field classes **must** implement the abstract class
-`Nuwave\Lighthouse\Schema\Types\GraphQLSubscription` and implement two methods:
-`authorize` and `filter`.
+All subscription field classes **must** extend the abstract class `Nuwave\Lighthouse\Schema\Types\GraphQLSubscription`.
+They implement the two methods `authorize` and `filter`.
 
 ```php
 namespace App\GraphQL\Subscriptions;
 
-use App\User;
-use App\Post;
+use App\Models\User;
+use App\Models\Post;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
@@ -44,14 +43,13 @@ final class PostUpdated extends GraphQLSubscription
     }
 
     /**
-     * @param  \App\Post  $root
+     * @param  \App\Models\Post  $root
      */
     public function filter(Subscriber $subscriber, mixed $root): bool
     {
         $user = $subscriber->context->user;
 
-        // Don't broadcast the subscription to the same
-        // person who updated the post.
+        // Don't broadcast the subscription to the same person who updated the post.
         return $root->updated_by !== $user->id;
     }
 
@@ -62,7 +60,7 @@ final class PostUpdated extends GraphQLSubscription
     }
 
     /**
-     * @param  \App\Post  $root
+     * @param  \App\Models\Post  $root
      */
     public function decodeTopic(string $fieldName, mixed $root): string
     {
@@ -73,12 +71,11 @@ final class PostUpdated extends GraphQLSubscription
     }
 
     /**
-     * @param  \App\Post  $root
+     * @param  \App\Models\Post  $root
      */
     public function resolve(mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): Post
     {
-        // Optionally manipulate the `$root` item before it gets broadcasted to
-        // subscribed client(s).
+        // Optionally manipulate the `$root` item before it gets broadcasted to subscribed client(s).
         $root->load(['author', 'author.achievements']);
 
         return $root;
@@ -86,6 +83,5 @@ final class PostUpdated extends GraphQLSubscription
 }
 ```
 
-If the default namespaces are not working with your application structure
-or you want to be more explicit, you can use the [@subscription](../api-reference/directives.md#subscription)
-directive to point to a different class.
+If the default namespaces do not fit your application structure, or you want to be more explicit, use the [@subscription](../api-reference/directives.md#subscription) directive.
+It points to a different class.

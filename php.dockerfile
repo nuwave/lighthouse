@@ -1,4 +1,4 @@
-FROM php:8.2-cli
+FROM php:8.5-cli
 
 WORKDIR /workdir
 
@@ -12,7 +12,6 @@ RUN apt-get update && \
         libicu-dev \
     && docker-php-ext-install \
         zip \
-        mysqli \
         pdo_mysql \
         intl \
         bcmath \
@@ -23,15 +22,15 @@ RUN apt-get update && \
     && docker-php-ext-enable \
         xdebug \
         redis \
-    && echo 'memory_limit=-1' > /usr/local/etc/php/conf.d/lighthouse.ini
+    && printf 'memory_limit=-1\nxdebug.mode=off\n' > /usr/local/etc/php/conf.d/lighthouse.ini
 
 ARG USER
 ARG USER_ID
 ARG GROUP_ID
 
 RUN if [ ${USER_ID:-0} -ne 0 ] && [ ${GROUP_ID:-0} -ne 0 ]; then \
-    groupadd --force --gid ${GROUP_ID} ${USER} &&\
-    useradd --no-log-init  --create-home --uid ${USER_ID} --gid ${GROUP_ID} ${USER} \
+    groupadd --force --gid=${GROUP_ID} ${USER} &&\
+    useradd --no-log-init  --create-home --uid=${USER_ID} --gid=${GROUP_ID} ${USER} \
 ;fi
 
 USER ${USER}

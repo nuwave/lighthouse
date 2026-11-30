@@ -39,6 +39,15 @@ use Nuwave\Lighthouse\Support\Utils;
  */
 class TypeRegistry
 {
+    // TODO use Type::BUILT_IN_SCALAR_NAMES once webonyx/graphql-php ^15.31 is required
+    protected const BUILT_IN_SCALAR_NAMES = [
+        Type::INT,
+        Type::FLOAT,
+        Type::STRING,
+        Type::BOOLEAN,
+        Type::ID,
+    ];
+
     /** Lazily initialized. */
     protected FieldFactory $fieldFactory;
 
@@ -58,7 +67,7 @@ class TypeRegistry
     /**
      * Map from type names to lazily resolved types.
      *
-     * @var array<string, callable(): \GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType>
+     * @var array<string, callable(): (\GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType)>
      */
     protected array $lazyTypes = [];
 
@@ -168,7 +177,7 @@ class TypeRegistry
      *
      * @api
      *
-     * @param  callable(): \GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType  $type
+     * @param  callable(): (\GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType)  $type
      */
     public function registerLazy(string $name, callable $type): self
     {
@@ -200,7 +209,7 @@ class TypeRegistry
      *
      * @api
      *
-     * @param  callable(): \GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType  $type
+     * @param  callable(): (\GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType)  $type
      */
     public function overwriteLazy(string $name, callable $type): self
     {
@@ -219,31 +228,51 @@ class TypeRegistry
      */
     public function possibleTypes(): array
     {
-        // Make sure all the types from the AST are eagerly converted
-        // to find orphaned types, such as an object type that is only
-        // ever used through its association to an interface.
+        // Eagerly convert all types from the AST to find orphaned types.
+        // An example is an object type that is only ever used through its interface.
         foreach ($this->documentAST->types as $typeDefinition) {
             $name = $typeDefinition->getName()->value;
 
-            if (! isset($this->types[$name])) {
-                $this->types[$name] = $this->handle($typeDefinition);
-            }
+            $this->types[$name] ??= $this->handle($typeDefinition);
         }
 
         foreach ($this->lazyTypes as $name => $lazyType) {
-            if (! isset($this->types[$name])) {
-                $this->types[$name] = $lazyType();
-            }
+            $this->types[$name] ??= $lazyType();
         }
 
         return array_filter($this->types);
     }
 
     /**
+     * Built-in scalar types that are overridden in this schema.
+     *
+     * A scalar override is a type named after a built-in scalar such as `String`, defined in the schema or registered programmatically.
+     *
+     * @return array<int, \GraphQL\Type\Definition\ScalarType>
+     */
+    public function scalarOverrides(): array
+    {
+        $overrides = [];
+        foreach (self::BUILT_IN_SCALAR_NAMES as $name) {
+            if (
+                isset($this->types[$name])
+                || isset($this->documentAST->types[$name])
+                || isset($this->lazyTypes[$name])
+            ) {
+                $override = $this->get($name);
+                assert($override instanceof ScalarType);
+                $overrides[] = $override;
+            }
+        }
+
+        return $overrides;
+    }
+
+    /**
      * Get the types that are currently resolved.
      *
-     * This does not return all possible types, only those that
-     * are programmatically registered or already resolved.
+     * This does not return all possible types.
+     * It returns only types that are programmatically registered or already resolved.
      *
      * @return array<string, \GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType>
      */
@@ -268,7 +297,6 @@ class TypeRegistry
             ->associatedOfType($definition, TypeMiddleware::class)
             ->all();
         foreach ($typeMiddlewareDirectives as $typeMiddlewareDirective) {
-            assert($typeMiddlewareDirective instanceof TypeMiddleware);
             $typeMiddlewareDirective->handleNode($typeValue);
         }
 
@@ -313,14 +341,14 @@ class TypeRegistry
                 'value' => $enumDirective instanceof EnumDirective
                     ? $enumDirective->value()
                     : $enumValue->name->value,
-                'description' => $enumValue->description->value ?? null,
+                'description' => $enumValue->description?->value,
                 'deprecationReason' => ASTHelper::deprecationReason($enumValue),
             ];
         }
 
         return new EnumType([
             'name' => $enumDefinition->name->value,
-            'description' => $enumDefinition->description->value ?? null,
+            'description' => $enumDefinition->description?->value,
             'values' => $values,
             'astNode' => $enumDefinition,
         ]);
@@ -352,7 +380,7 @@ class TypeRegistry
 
         return new $namespacedClassName([
             'name' => $scalarName,
-            'description' => $scalarDefinition->description->value ?? null,
+            'description' => $scalarDefinition->description?->value,
             'astNode' => $scalarDefinition,
         ]);
     }
@@ -361,7 +389,7 @@ class TypeRegistry
     {
         return new ObjectType([
             'name' => $objectDefinition->name->value,
-            'description' => $objectDefinition->description->value ?? null,
+            'description' => $objectDefinition->description?->value,
             'fields' => $this->makeFieldsLoader($objectDefinition),
             'interfaces' => function () use ($objectDefinition): array {
                 $interfaces = [];
@@ -401,14 +429,12 @@ class TypeRegistry
 
     protected function resolveInputObjectType(InputObjectTypeDefinitionNode $inputDefinition): InputObjectType
     {
-        /**
-         * @return array<string, array<string, mixed>>
-         */
+        /** @return array<string, array<string, mixed>> */
         $fields = fn (): array => $this->argumentFactory->toTypeMap($inputDefinition->fields);
 
         return new InputObjectType([
             'name' => $inputDefinition->name->value,
-            'description' => $inputDefinition->description->value ?? null,
+            'description' => $inputDefinition->description?->value,
             'fields' => $fields,
             'astNode' => $inputDefinition,
         ]);
@@ -435,7 +461,7 @@ class TypeRegistry
 
         return new InterfaceType([
             'name' => $nodeName,
-            'description' => $interfaceDefinition->description->value ?? null,
+            'description' => $interfaceDefinition->description?->value,
             'fields' => $this->makeFieldsLoader($interfaceDefinition),
             'resolveType' => $typeResolver,
             'astNode' => $interfaceDefinition,
@@ -546,7 +572,7 @@ class TypeRegistry
 
         return new UnionType([
             'name' => $nodeName,
-            'description' => $unionDefinition->description->value ?? null,
+            'description' => $unionDefinition->description?->value,
             'types' => function () use ($unionDefinition): array {
                 $types = [];
 

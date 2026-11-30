@@ -16,8 +16,7 @@ Run validation on an array itself, using [Laravel built-in validation](https://l
 directive @rulesForArray(
   """
   Specify the validation rules to apply to the field.
-  This can either be a reference to any of Laravel's built-in validation rules: https://laravel.com/docs/validation#available-validation-rules,
-  or the fully qualified class name of a custom validation rule.
+  Reference either one of [Laravel's built-in validation rules](https://laravel.com/docs/validation#available-validation-rules) or the fully qualified class name of a custom validation rule.
 
   Validation rules that mutate the given input values are _not_ supported:
   - `exclude_if`
@@ -59,7 +58,7 @@ GRAPHQL;
         $rules = parent::rules();
 
         if (! in_array('array', $rules)) {
-            $rules = Arr::prepend($rules, 'array');
+            return Arr::prepend($rules, 'array');
         }
 
         return $rules;

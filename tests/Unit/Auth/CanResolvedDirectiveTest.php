@@ -10,7 +10,7 @@ final class CanResolvedDirectiveTest extends CanDirectiveTestBase
 {
     public static function getSchema(string $commonArgs): string
     {
-        return /** @lang GraphQL */ "
+        return /** @lang GraphQL */ <<<GRAPHQL
             type Query {
                 user(foo: String): User
                     @canResolved({$commonArgs})
@@ -20,7 +20,7 @@ final class CanResolvedDirectiveTest extends CanDirectiveTestBase
             type User {
                 name: String
             }
-        ";
+        GRAPHQL;
     }
 
     public function testThrowsIfNotAuthorized(): void
@@ -63,7 +63,7 @@ final class CanResolvedDirectiveTest extends CanDirectiveTestBase
 
         $this->schema = $this->getSchema('ability: "view"');
 
-        $this->query()->assertJson([
+        $this->doQuery()->assertJson([
             'data' => [
                 'user' => [
                     'name' => 'foo',
@@ -78,18 +78,18 @@ final class CanResolvedDirectiveTest extends CanDirectiveTestBase
         $user->name = UserPolicy::ADMIN;
         $this->be($user);
 
-        $return = new class() {
+        $return = new class {
             public string $name = 'foo';
         };
         $this->mockResolver(static fn (): object => $return);
 
         $this->app
             ->make(Gate::class)
-            ->define('customObject', static fn (User $authorizedUser, object $root): bool => $authorizedUser === $user && $root == $return);
+            ->define('customObject', static fn (User $authorizedUser, object $root): bool => $authorizedUser === $user && $root === $return);
 
         $this->schema = $this->getSchema('ability: "customObject"');
 
-        $this->query()->assertJson([
+        $this->doQuery()->assertJson([
             'data' => [
                 'user' => [
                     'name' => 'foo',

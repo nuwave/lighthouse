@@ -5,7 +5,7 @@ namespace Nuwave\Lighthouse\Schema\Directives;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Nuwave\Lighthouse\Execution\Arguments\SaveModel;
 
-class CreateDirective extends MutationExecutorDirective
+class CreateDirective extends OneModelMutationDirective
 {
     public static function definition(): string
     {
@@ -22,15 +22,14 @@ directive @create(
 
   """
   Specify the name of the relation on the parent model.
-  This is only needed when using this directive as a nested arg
-  resolver and if the name of the relation is not the arg name.
+  Only necessary when this directive is used as a nested arg resolver and the relation is named differently from the argument.
   """
   relation: String
 ) on FIELD_DEFINITION | ARGUMENT_DEFINITION | INPUT_FIELD_DEFINITION
 GRAPHQL;
     }
 
-    protected function makeExecutionFunction(Relation $parentRelation = null): callable
+    protected function makeExecutionFunction(?Relation $parentRelation = null): callable
     {
         return new SaveModel($parentRelation);
     }

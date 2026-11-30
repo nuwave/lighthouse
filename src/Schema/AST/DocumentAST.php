@@ -32,6 +32,7 @@ use Nuwave\Lighthouse\Support\Utils;
  *     directives: array<int, array<string, mixed>>,
  *     classNameToObjectTypeName: ClassNameToObjectTypeName,
  *     schemaExtensions: array<int, array<string, mixed>>,
+ *     hash: string,
  * }
  *
  * @implements \Illuminate\Contracts\Support\Arrayable<string, mixed>
@@ -46,6 +47,8 @@ class DocumentAST implements Arrayable
 
     public const SCHEMA_EXTENSIONS = 'schemaExtensions';
 
+    public const HASH = 'hash';
+
     /**
      * The types within the schema.
      *
@@ -58,8 +61,7 @@ class DocumentAST implements Arrayable
     /**
      * The type extensions within the parsed document.
      *
-     * Will NOT be kept after unserialization, as the type
-     * extensions are merged with the types before.
+     * Will NOT be kept after unserialization, as the type extensions are merged with the types before.
      *
      * @var array<string, array<int, \GraphQL\Language\AST\TypeExtensionNode&\GraphQL\Language\AST\Node>>
      */
@@ -85,8 +87,11 @@ class DocumentAST implements Arrayable
      */
     public array $classNameToObjectTypeNames = [];
 
-    /** @var array<int,SchemaExtensionNode> */
+    /** @var array<int, SchemaExtensionNode> */
     public array $schemaExtensions = [];
+
+    /** A hash of the schema. */
+    public string $hash;
 
     /** Create a new DocumentAST instance from a schema. */
     public static function fromSource(string $schema): self
@@ -98,12 +103,12 @@ class DocumentAST implements Arrayable
                 ['noLocation' => true],
             );
         } catch (SyntaxError $syntaxError) {
-            // Throw our own error class instead, since otherwise a schema definition
-            // error would get rendered to the Client.
+            // Throw our own error class instead, since otherwise a schema definition error would get rendered to the Client.
             throw new SchemaSyntaxErrorException($syntaxError);
         }
 
         $instance = new static();
+        $instance->hash = hash('sha256', $schema);
 
         foreach ($documentNode->definitions as $definition) {
             if ($definition instanceof TypeDefinitionNode) {
@@ -130,9 +135,8 @@ class DocumentAST implements Arrayable
                         throw new DefinitionException("Failed to find a model class {$modelName} in namespaces [{$consideredNamespaces}] referenced in @model on type {$name}.");
                     }
 
-                    // It might be valid to have multiple types that correspond to a single model
-                    // in order to hide some fields in some scenarios, so we cannot decide on a
-                    // single object type for a given class name unambiguously right here.
+                    // Multiple types may correspond to a single model, e.g. to hide some fields in some scenarios.
+                    // So we cannot pick a single object type for a given class name here.
                     $instance->classNameToObjectTypeNames[$modelClass][] = $name;
                 }
             } elseif ($definition instanceof TypeExtensionNode) {
@@ -170,8 +174,6 @@ class DocumentAST implements Arrayable
      * Set a directive definition in the AST.
      *
      * This operation will overwrite existing definitions with the same name.
-     *
-     * @param  \GraphQL\Language\AST\DirectiveDefinitionNode&\GraphQL\Language\AST\Node  $directive
      */
     public function setDirectiveDefinition(DirectiveDefinitionNode $directive): self
     {
@@ -183,8 +185,7 @@ class DocumentAST implements Arrayable
     /**
      * Convert to a serializable array.
      *
-     * We exclude the type extensions stored in $typeExtensions,
-     * as they are merged with the actual types at this point.
+     * We exclude the type extensions stored in $typeExtensions, as they are merged with the actual types at this point.
      *
      * @return SerializableDocumentAST
      */
@@ -197,6 +198,7 @@ class DocumentAST implements Arrayable
             self::DIRECTIVES => array_map([AST::class, 'toArray'], $this->directives),
             self::CLASS_NAME_TO_OBJECT_TYPE_NAME => $this->classNameToObjectTypeNames,
             self::SCHEMA_EXTENSIONS => array_map([AST::class, 'toArray'], $this->schemaExtensions),
+            self::HASH => $this->hash,
         ];
     }
 
@@ -233,16 +235,16 @@ class DocumentAST implements Arrayable
             self::DIRECTIVES => $directives,
             self::CLASS_NAME_TO_OBJECT_TYPE_NAME => $this->classNameToObjectTypeNames,
             self::SCHEMA_EXTENSIONS => $schemaExtensions,
+            self::HASH => $this->hash,
         ] = $ast;
 
-        // Utilize the NodeList for lazy unserialization for performance gains.
+        // Use the NodeList for lazy unserialization for performance gains.
         // Until they are accessed by name, they are kept in their array form.
 
         // @phpstan-ignore-next-line Since we start from the array form, the generic type does not match
         $this->types = new NodeList($types);
         // @phpstan-ignore-next-line Since we start from the array form, the generic type does not match
         $this->directives = new NodeList($directives);
-        // @phpstan-ignore-next-line Since we start from the array form, the generic type does not match
         $this->schemaExtensions = array_map(fn (array $node): SchemaExtensionNode => $this->hydrateSchemaExtension($node), $schemaExtensions);
     }
 
@@ -266,7 +268,7 @@ class DocumentAST implements Arrayable
                 continue;
             }
 
-            if (\is_array($value)) {
+            if (is_array($value)) {
                 $value = isset($value[0]) || $value === []
                     ? new NodeList($value)
                     : AST::fromArray($value);

@@ -32,8 +32,7 @@ class GuardDirective extends BaseDirective implements FieldMiddleware, TypeManip
 """
 Run authentication through one or more guards from `config/auth.php`.
 
-This is run per field and may allow unauthenticated
-users to still receive partial results.
+This runs per field, so unauthenticated users may still receive partial results.
 
 Used upon an object, it applies to all fields within.
 """
@@ -92,11 +91,11 @@ GRAPHQL;
 
     public function manipulateTypeDefinition(DocumentAST &$documentAST, TypeDefinitionNode &$typeDefinition): void
     {
-        ASTHelper::addDirectiveToFields($this->directiveNode, $typeDefinition);
+        ASTHelper::addDirectiveToFields($this->directiveNode, $typeDefinition); // @phpstan-ignore argument.type (ensured by the allowed locations and schema validation)
     }
 
     public function manipulateTypeExtension(DocumentAST &$documentAST, TypeExtensionNode &$typeExtension): void
     {
-        ASTHelper::addDirectiveToFields($this->directiveNode, $typeExtension);
+        ASTHelper::addDirectiveToFields($this->directiveNode, $typeExtension); // @phpstan-ignore argument.type (ensured by the allowed locations and schema validation)
     }
 }

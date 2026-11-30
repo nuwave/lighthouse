@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Pagination\PaginationArgs;
 use Nuwave\Lighthouse\Pagination\ZeroPerPageLengthAwarePaginator;
 use Nuwave\Lighthouse\Support\Utils;
@@ -40,14 +41,15 @@ class PaginatedModelsLoader implements ModelsLoader
     }
 
     /**
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $parents
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents
      *
-     * @return \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>
+     * @return \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>
      */
     protected function loadRelatedModels(EloquentCollection $parents): EloquentCollection
     {
-        $relations = $parents
-            ->toBase()
+        $relations = $parents->toBase()
+            // One query per row, not per instance
+            ->unique(static fn (Model $model): string => ModelKey::build($model))
             ->map(function (Model $model) use ($parents): Relation {
                 $relation = $this->relationInstance($parents);
 
@@ -60,9 +62,6 @@ class PaginatedModelsLoader implements ModelsLoader
                     $relation->addSelect($select);
                 }
 
-                $relation->initRelation([$model], $this->relation);
-
-                // @phpstan-ignore-next-line Builder mixin is not understood
                 return $relation->forPage($this->paginationArgs->page, $this->paginationArgs->first);
             });
 
@@ -82,30 +81,28 @@ class PaginatedModelsLoader implements ModelsLoader
         $relatedModels = $mergedRelationQuery->get();
 
         return $relatedModels->unique(
-            // Compare all attributes because there might not be a unique primary key
-            // or there could be differing pivot attributes.
-            static fn (Model $relatedModel): string => $relatedModel->toJson(),
+            // Compare all attributes because there might not be a unique primary key or there could be differing pivot attributes.
+            static fn (Model $relatedModel): string => serialize($relatedModel->getRawOriginal()),
         );
     }
 
     /**
      * Use the underlying model to instantiate a relation by name.
      *
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $parents
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents
      *
      * @return \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>
      */
     protected function relationInstance(EloquentCollection $parents): Relation
     {
-        return $this
-            ->newModelQuery($parents)
+        return $this->newModelQuery($parents)
             ->getRelation($this->relation);
     }
 
     /**
      * Return a fresh instance of a query builder for the underlying model.
      *
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $parents
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents
      *
      * @return \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>
      */
@@ -122,7 +119,7 @@ class PaginatedModelsLoader implements ModelsLoader
      * Ensure the pivot relation is hydrated too, if it exists.
      *
      * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>  $relation
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $relatedModels
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $relatedModels
      */
     protected function hydratePivotRelation(Relation $relation, EloquentCollection $relatedModels): void
     {
@@ -139,7 +136,7 @@ class PaginatedModelsLoader implements ModelsLoader
      *
      * This is necessary because we load models in a non-standard way in @see loadRelatedModels()
      *
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $models
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $models
      */
     protected function loadDefaultWith(EloquentCollection $models): void
     {
@@ -153,7 +150,7 @@ class PaginatedModelsLoader implements ModelsLoader
             static fn (string $relation): bool => ! $model->relationLoaded($relation),
         );
 
-        if (count($unloadedWiths) > 0) {
+        if ($unloadedWiths !== []) {
             $models->load($unloadedWiths);
         }
     }
@@ -161,21 +158,21 @@ class PaginatedModelsLoader implements ModelsLoader
     /**
      * Associate the collection of all fetched relationModels back with their parents.
      *
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $parents
-     * @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $relatedModels
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $relatedModels
      */
     protected function associateRelationModels(EloquentCollection $parents, EloquentCollection $relatedModels): void
     {
-        $this
-            ->relationInstance($parents)
-            ->match(
-                $parents->all(),
-                $relatedModels,
-                $this->relation,
-            );
+        $relation = $this->relationInstance($parents);
+        $relation->initRelation($parents->all(), $this->relation);
+        $relation->match(
+            $parents->all(),
+            $relatedModels,
+            $this->relation,
+        );
     }
 
-    /** @param  \Illuminate\Database\Eloquent\Collection<int, \Illuminate\Database\Eloquent\Model>  $parents */
+    /** @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents */
     protected function convertRelationToPaginator(EloquentCollection $parents): void
     {
         $first = $this->paginationArgs->first;

@@ -10,19 +10,13 @@ It can not serve as a [federation gateway](https://www.apollographql.com/docs/fe
 
 ## Setup
 
-Add the service provider to your `config/app.php`:
-
-```php
-'providers' => [
-    \Nuwave\Lighthouse\Federation\FederationServiceProvider::class,
-],
-```
+Register the service provider `Nuwave\Lighthouse\Federation\FederationServiceProvider`, see [registering providers in Laravel](https://laravel.com/docs/providers#registering-providers).
 
 ## Publishing Your Schema
 
 In order to generate a `.graphql` schema file suitable for publishing, use the `--federation` option of [`print-schema`](../api-reference/commands.md#print-schema).
 
-```sh
+```shell
 php artisan lighthouse:print-schema --federation
 ```
 
@@ -53,8 +47,7 @@ extend schema
 
 ## Federated tracing
 
-In order to use federated tracing, you need to enabled [tracing](../performance/tracing.md)
-and set the driver to `Nuwave\Lighthouse\Tracing\FederatedTracing\FederatedTracing::class` in your `config/lighthouse.php`:
+In order to use federated tracing, you need to enable [tracing](../performance/tracing.md) and set the driver to `Nuwave\Lighthouse\Tracing\FederatedTracing\FederatedTracing::class` in your `config/lighthouse.php`:
 
 ```php
 'tracing' => [

@@ -1,6 +1,8 @@
 # Filtering Subscriptions
 
-There are times when you'll need to filter out specific events based on the arguments provided by the client. To handle this, you can return a true/false from the `filter` function to indicate whether the client should receive the subscription. For instance, using the following example:
+There are times when you'll need to filter out specific events based on the arguments provided by the client.
+To handle this, you can return a true/false from the `filter` function to indicate whether the client should receive the subscription.
+For instance, using the following example:
 
 ```graphql
 subscription onPostUpdated($post_id: ID!) {
@@ -27,8 +29,7 @@ final class PostUpdatedSubscription extends GraphQLSubscription
         // Clients arguments when subscribing
         $args = $subscriber->args;
 
-        // Ensure that the Post ($root) id matches
-        // the requested `post_id`
+        // Ensure that the Post ($root) id matches the requested `post_id`
         return $root->id == $args['post_id'];
     }
 }
@@ -36,7 +37,7 @@ final class PostUpdatedSubscription extends GraphQLSubscription
 
 ## Only To Others
 
-When building an application that utilizes event broadcasting, you may occasionally need to broadcast an event to all subscribers of a channel except for the current user.
+An application that uses event broadcasting may need to broadcast an event to all subscribers of a channel except the current user.
 You may accomplish this using the filter function, this following snippet is equivalent to [the `toOthers()` method from Laravel's broadcast helper](https://laravel.com/docs/9.x/broadcasting#only-to-others).
 
 ```php
@@ -59,10 +60,11 @@ final class PostUpdatedSubscription extends GraphQLSubscription
 ```
 
 When you initialize a Laravel Echo instance, a socket ID is assigned to the connection.
-If you are using a global [Axios](https://github.com/mzabriskie/axios) instance to make HTTP requests from your JavaScript application, the socket ID will automatically be attached to every outgoing request in the `X-Socket-ID` header.
+If your JavaScript application uses a global [Axios](https://github.com/mzabriskie/axios) instance for HTTP requests, the socket ID is attached to every outgoing request.
+It is sent in the `X-Socket-ID` header.
 Then, you can access that in your filter function.
 
-If you are not using a global Axios instance, you will need to manually configure your JavaScript application to send the `X-Socket-ID` header with all outgoing requests.
+Without a global Axios instance, configure your JavaScript application to send the `X-Socket-ID` header with all outgoing requests.
 You may retrieve the socket ID using the `Echo.socketId()` method:
 
 ```js
