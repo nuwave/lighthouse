@@ -104,7 +104,29 @@ class ParentRelationScope
             return;
         }
 
-        self::findMany($relation, $ids);
+        if (! $relation instanceof BelongsToMany) {
+            self::findMany($relation, $ids);
+
+            return;
+        }
+
+        // detach() takes values of the related key, not necessarily the primary key
+        $relatedKeyName = $relation->getQualifiedRelatedKeyName();
+        $comparableIDs = $relation->getRelatedKeyName() === $relation->getRelated()->getKeyName()
+            ? self::comparableIDs($relation, $ids)
+            : $ids;
+        $relatedKeys = self::relatedQuery($relation)
+            ->whereIn($relatedKeyName, $ids)
+            ->pluck($relatedKeyName)
+            ->all();
+
+        $unrelatedIDs = array_intersect_key(
+            $ids,
+            array_diff($comparableIDs, $relatedKeys),
+        );
+        if ($unrelatedIDs !== []) {
+            throw new Error(self::unrelatedModel($unrelatedIDs));
+        }
     }
 
     /**

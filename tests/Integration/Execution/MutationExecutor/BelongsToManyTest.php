@@ -5,6 +5,7 @@ namespace Tests\Integration\Execution\MutationExecutor;
 use Faker\Provider\Lorem;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Company;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\User;
 
@@ -1528,5 +1529,53 @@ final class BelongsToManyTest extends DBTestCase
         ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUser->id}.");
 
         $this->assertCount(1, $role->users()->get());
+    }
+
+    public function testDisconnectBelongsToManyWithCustomRelatedKeyWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Role {
+            id: ID!
+        }
+
+        type Mutation {
+            updateRole(input: UpdateRoleInput! @spread): Role @update
+        }
+
+        input UpdateRoleInput {
+            id: ID!
+            usersByCompany: DisconnectUsersByCompanyRelation
+        }
+
+        input DisconnectUsersByCompanyRelation {
+            disconnect: [ID!]
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $role = factory(Role::class)->create();
+        $user = factory(User::class)->make();
+        $user->company()->associate(factory(Company::class)->create());
+        $user->save();
+        $role->usersByCompany()->attach($user->company_id);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($roleID: ID!, $companyID: ID!) {
+            updateRole(input: {
+                id: $roleID
+                usersByCompany: {
+                    disconnect: [$companyID]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'roleID' => $role->id,
+            'companyID' => $user->company_id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertCount(0, $role->usersByCompany()->get());
     }
 }
