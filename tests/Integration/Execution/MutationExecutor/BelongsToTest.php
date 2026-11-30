@@ -134,6 +134,47 @@ final class BelongsToTest extends DBTestCase
         $this->assertSame(0, Task::count());
     }
 
+    public function testConnectSoftDeleted(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createPost(input: CreatePostInput! @spread): Post! @create
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input CreatePostInput {
+            title: String!
+            task: CreateTaskRelation
+        }
+
+        input CreateTaskRelation {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->delete();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!) {
+            createPost(input: {
+                title: "foo"
+                task: {
+                    connect: $taskID
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+        ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
+    }
+
     public function testBelongsToExplicitNullHasNoEffect(): void
     {
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
