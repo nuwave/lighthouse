@@ -94,6 +94,9 @@ GRAPHQL;
 
                 $relation->delete();
             }
+        } elseif (! ParentRelationScope::applies($relation)) {
+            $related = $relation->make();
+            $related::destroy($idOrIds);
         } else {
             $relatedModels = ParentRelationScope::findMany(
                 $relation,

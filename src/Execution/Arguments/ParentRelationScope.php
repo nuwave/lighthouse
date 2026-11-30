@@ -32,7 +32,7 @@ class ParentRelationScope
     /**
      * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>|null  $relation
      *
-     * @phpstan-assert-if-true !null $relation
+     * @phpstan-assert-if-true =\Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model> $relation
      */
     public static function applies(?Relation $relation): bool
     {
@@ -99,6 +99,16 @@ class ParentRelationScope
      */
     public static function delete(Relation $relation, array $ids): void
     {
+        if (! self::applies($relation)) {
+            if ($relation instanceof BelongsToMany) {
+                $relation->detach($ids);
+            }
+
+            $relation->getRelated()::destroy($ids);
+
+            return;
+        }
+
         $models = self::findMany($relation, $ids);
 
         if ($relation instanceof BelongsToMany) {
