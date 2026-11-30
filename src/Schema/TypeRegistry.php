@@ -228,8 +228,7 @@ class TypeRegistry
         return $this;
     }
 
-    /** Ensure no type registered through register() or registerLazy() is also defined in the schema. */
-    public function assertRegisteredTypesAreUnique(DocumentAST $documentAST): void
+    public function assertNoRegisteredTypeIsDefinedIn(DocumentAST $documentAST): void
     {
         foreach ($this->registeredTypeNames as $name => $_) {
             if (isset($documentAST->types[$name])) {

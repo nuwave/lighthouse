@@ -40,7 +40,7 @@ final class ValidatorTest extends TestCase
         $schemaValidator->validate();
     }
 
-    public function testRegisteredTypeAlsoDefinedInSchema(): void
+    public function testRejectsRegisteredTypeAlsoDefinedInSchema(): void
     {
         $this->app->make(TypeRegistry::class)
             ->register(new LaravelEnumType(AOrB::class));
@@ -53,7 +53,7 @@ final class ValidatorTest extends TestCase
         $schemaValidator->validate();
     }
 
-    public function testRegisteredTypeAlsoDefinedInSchemaUsedByDirectiveDefault(): void
+    public function testRejectsRegisteredTypeAlsoDefinedInSchemaUsedByDirectiveDefault(): void
     {
         $this->app->make(TypeRegistry::class)
             ->register(new LaravelEnumType(AOrB::class));
@@ -78,7 +78,7 @@ final class ValidatorTest extends TestCase
         $schemaValidator->validate();
     }
 
-    public function testLazilyRegisteredTypeAlsoDefinedInSchema(): void
+    public function testRejectsLazilyRegisteredTypeAlsoDefinedInSchema(): void
     {
         $this->app->make(TypeRegistry::class)
             ->registerLazy('AOrB', static fn (): LaravelEnumType => new LaravelEnumType(AOrB::class));

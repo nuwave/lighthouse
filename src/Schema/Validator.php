@@ -26,7 +26,7 @@ class Validator
         // Clear the cache so this always validates the current schema
         $this->cache->clear();
 
-        $this->typeRegistry->assertRegisteredTypesAreUnique($this->astBuilder->documentAST());
+        $this->typeRegistry->assertNoRegisteredTypeIsDefinedIn($this->astBuilder->documentAST());
 
         $originalSchema = $this->schemaBuilder->schema();
         $schemaConfig = $originalSchema->getConfig();
