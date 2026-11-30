@@ -266,15 +266,15 @@ final class DocumentASTTest extends TestCase
         $this->assertSame([RootType::QUERY => 'RootQuery'], $reserialized->rootTypes);
     }
 
-    public function testFromArrayWithoutRootTypes(): void
+    public function testOmitsDefaultRootTypesFromArray(): void
     {
         $serialized = DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
         type Query {
             foo: Int
         }
         GRAPHQL)->toArray();
-        unset($serialized[DocumentAST::ROOT_TYPES]);
 
-        $this->assertSame(RootType::QUERY, DocumentAST::fromArray($serialized)->rootTypes[RootType::QUERY]);
+        $this->assertArrayNotHasKey(DocumentAST::ROOT_TYPES, $serialized);
+        $this->assertSame(DocumentAST::DEFAULT_ROOT_TYPES, DocumentAST::fromArray($serialized)->rootTypes);
     }
 }

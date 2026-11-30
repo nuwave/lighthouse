@@ -57,6 +57,12 @@ class DocumentAST implements Arrayable
 
     public const ROOT_TYPES = 'rootTypes';
 
+    public const DEFAULT_ROOT_TYPES = [
+        RootType::QUERY => RootType::QUERY,
+        RootType::MUTATION => RootType::MUTATION,
+        RootType::SUBSCRIPTION => RootType::SUBSCRIPTION,
+    ];
+
     public const HASH = 'hash';
 
     /**
@@ -107,11 +113,7 @@ class DocumentAST implements Arrayable
      *
      * @var RootTypes
      */
-    public array $rootTypes = [
-        RootType::QUERY => RootType::QUERY,
-        RootType::MUTATION => RootType::MUTATION,
-        RootType::SUBSCRIPTION => RootType::SUBSCRIPTION,
-    ];
+    public array $rootTypes = self::DEFAULT_ROOT_TYPES;
 
     /** A hash of the schema. */
     public string $hash;
@@ -274,9 +276,8 @@ class DocumentAST implements Arrayable
             self::DIRECTIVES => array_map([AST::class, 'toArray'], $this->directives),
             self::CLASS_NAME_TO_OBJECT_TYPE_NAME => $this->classNameToObjectTypeNames,
             self::SCHEMA_EXTENSIONS => array_map([AST::class, 'toArray'], $this->schemaExtensions),
-            self::ROOT_TYPES => $this->rootTypes,
             self::HASH => $this->hash,
-        ];
+        ] + ($this->rootTypes === self::DEFAULT_ROOT_TYPES ? [] : [self::ROOT_TYPES => $this->rootTypes]);
     }
 
     /**
@@ -314,7 +315,7 @@ class DocumentAST implements Arrayable
             self::SCHEMA_EXTENSIONS => $schemaExtensions,
             self::HASH => $this->hash,
         ] = $ast;
-        // TODO remove fallback in v7, schema caches of older versions lack root types
+        // Default root types are omitted from the cache
         $this->rootTypes = $ast[self::ROOT_TYPES] ?? $this->rootTypes;
 
         // Use the NodeList for lazy unserialization for performance gains.
