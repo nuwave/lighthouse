@@ -74,13 +74,7 @@ class ASTManipulator
         // In federation, it is fine for a schema to not have a user-defined root query type,
         // since we add two federation related fields to it here.
         $queryTypeName = $documentAST->rootTypes[RootType::QUERY];
-        if (! isset($documentAST->types[$queryTypeName])) {
-            if ($queryTypeName !== RootType::QUERY) {
-                throw TypeRegistry::failedToLoadType($queryTypeName);
-            }
-
-            $documentAST->types[$queryTypeName] = Parser::objectTypeDefinition(/** @lang GraphQL */ "type {$queryTypeName}");
-        }
+        $documentAST->types[$queryTypeName] ??= $this->defaultQueryType($queryTypeName);
 
         $queryType = $documentAST->types[$queryTypeName];
         assert($queryType instanceof ObjectTypeDefinitionNode);
@@ -96,6 +90,15 @@ class ASTManipulator
         $queryType->fields[] = Parser::fieldDefinition(/** @lang GraphQL */ <<<GRAPHQL
            _service: _Service! @field(resolver: "{$serviceClass}")
         GRAPHQL);
+    }
+
+    protected function defaultQueryType(string $queryTypeName): ObjectTypeDefinitionNode
+    {
+        if ($queryTypeName !== RootType::QUERY) {
+            throw TypeRegistry::failedToLoadType($queryTypeName);
+        }
+
+        return Parser::objectTypeDefinition(/** @lang GraphQL */ "type {$queryTypeName}");
     }
 
     protected function addServiceType(DocumentAST &$documentAST): void
