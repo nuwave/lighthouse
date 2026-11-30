@@ -16,10 +16,14 @@ class SchemaPrinter extends GraphQLSchemaPrinter
 {
     protected static function printSchemaDefinition(Schema $schema): string
     {
-        $result = '';
+        $result = parent::printSchemaDefinition($schema) ?? ''; // @phpstan-ignore nullCoalesce.expr (backward compatibility with webonyx/graphql-php < 15.2)
 
         $schemaExtensionDirectives = FederationHelper::schemaExtensionDirectives($schema);
         if ($schemaExtensionDirectives !== []) {
+            if ($result !== '') {
+                $result .= "\n\n";
+            }
+
             $result .= 'extend schema' . self::printDirectives($schemaExtensionDirectives);
         }
 

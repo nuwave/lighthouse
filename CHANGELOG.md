@@ -7,6 +7,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.76.0
+
+### Added
+
+- Support custom root type names through the schema definition `schema { query: RootQuery }` https://github.com/nuwave/lighthouse/pull/2077
+
+### Changed
+
+- Require `DocumentAST` as the second constructor argument of `TypeValue` https://github.com/nuwave/lighthouse/pull/2077
+
+### Deprecated
+
+- Deprecate `RootType::isRootType()`, use `DocumentAST::isRootType()` https://github.com/nuwave/lighthouse/pull/2077
+
 ## v6.75.0
 
 ### Added
