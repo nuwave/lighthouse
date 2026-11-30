@@ -6,6 +6,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
@@ -173,6 +174,8 @@ final class BelongsToTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
         ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
+
+        $this->assertSame(0, Post::count());
     }
 
     public function testBelongsToExplicitNullHasNoEffect(): void
