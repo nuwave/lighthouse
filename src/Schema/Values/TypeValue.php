@@ -28,6 +28,11 @@ class TypeValue
         return $this->getTypeDefinition()->getName()->value;
     }
 
+    public function defaultRootTypeName(): ?string
+    {
+        return $this->documentAST->defaultRootTypeName($this->getTypeDefinitionName());
+    }
+
     /** Get the underlying type definition. */
     public function getTypeDefinition(): TypeDefinitionNode
     {
@@ -37,12 +42,12 @@ class TypeValue
     public function cacheKey(): ?string
     {
         if (! isset($this->cacheKey)) {
-            $typeName = $this->getTypeDefinitionName();
-
             // The Query type is exempt from requiring a cache key
-            if ($typeName === $this->documentAST->rootTypes[RootType::QUERY]) {
+            if ($this->defaultRootTypeName() === RootType::QUERY) {
                 return null;
             }
+
+            $typeName = $this->getTypeDefinitionName();
 
             $typeDefinition = $this->typeDefinition;
             if (! $typeDefinition instanceof ObjectTypeDefinitionNode) {

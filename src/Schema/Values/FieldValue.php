@@ -80,7 +80,7 @@ class FieldValue
     {
         $parentName = $this->getParentName();
 
-        $defaultRootTypeName = $this->parent->documentAST->defaultRootTypeName($parentName);
+        $defaultRootTypeName = $this->parent->defaultRootTypeName();
         if ($defaultRootTypeName !== null) {
             return RootType::namespaces($defaultRootTypeName);
         }

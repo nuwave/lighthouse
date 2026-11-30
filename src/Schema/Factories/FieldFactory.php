@@ -114,8 +114,7 @@ class FieldFactory
     /** @return FieldResolverFn */
     protected function defaultResolver(FieldValue $fieldValue): callable
     {
-        $subscriptionTypeName = $fieldValue->getParent()->documentAST->rootTypes[RootType::SUBSCRIPTION] ?? null;
-        if ($fieldValue->getParentName() === $subscriptionTypeName) {
+        if ($fieldValue->getParent()->defaultRootTypeName() === RootType::SUBSCRIPTION) {
             /** @var ProvidesSubscriptionResolver $providesSubscriptionResolver */
             $providesSubscriptionResolver = Container::getInstance()->make(ProvidesSubscriptionResolver::class);
 

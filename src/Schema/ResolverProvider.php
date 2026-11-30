@@ -19,14 +19,15 @@ class ResolverProvider implements ProvidesResolver
         $resolverClass = $this->findResolverClass($fieldValue, '__invoke');
 
         if ($resolverClass === null) {
-            $documentAST = $fieldValue->getParent()->documentAST;
-            if ($documentAST->isRootType($fieldValue->getParentName())) {
+            $parent = $fieldValue->getParent();
+            if ($parent->defaultRootTypeName() !== null) {
                 $this->throwMissingResolver($fieldValue);
             }
 
             // Return any non-null value to continue nested field resolution
             // when the root Query type is returned as part of the result.
-            if (ASTHelper::getUnderlyingTypeName($fieldValue->getField()) === $documentAST->rootTypes[RootType::QUERY]) {
+            $queryTypeName = $parent->documentAST->rootTypes[RootType::QUERY];
+            if (ASTHelper::getUnderlyingTypeName($fieldValue->getField()) === $queryTypeName) {
                 return static fn (): bool => true;
             }
 
@@ -54,8 +55,7 @@ class ResolverProvider implements ProvidesResolver
     /** @return never */
     protected function throwMissingResolver(FieldValue $fieldValue): void
     {
-        $documentAST = $fieldValue->getParent()->documentAST;
-        $defaultRootTypeName = $documentAST->defaultRootTypeName($fieldValue->getParentName());
+        $defaultRootTypeName = $fieldValue->getParent()->defaultRootTypeName();
         assert($defaultRootTypeName !== null, 'only called for fields of root types');
         $parent = lcfirst($defaultRootTypeName);
         $fieldName = $fieldValue->getFieldName();
