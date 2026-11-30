@@ -11,6 +11,7 @@ use Nuwave\Lighthouse\Federation\Types\Any;
 use Nuwave\Lighthouse\Federation\Types\FieldSet;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\RootType;
+use Nuwave\Lighthouse\Schema\TypeRegistry;
 
 class ASTManipulator
 {
@@ -75,7 +76,7 @@ class ASTManipulator
         $queryTypeName = $documentAST->rootTypes[RootType::QUERY];
         if (! isset($documentAST->types[$queryTypeName])) {
             if ($queryTypeName !== RootType::QUERY) {
-                throw \Nuwave\Lighthouse\Schema\TypeRegistry::failedToLoadType($queryTypeName);
+                throw TypeRegistry::failedToLoadType($queryTypeName);
             }
 
             $documentAST->types[$queryTypeName] = Parser::objectTypeDefinition(/** @lang GraphQL */ "type {$queryTypeName}");
