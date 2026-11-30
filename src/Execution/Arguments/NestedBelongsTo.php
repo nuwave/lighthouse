@@ -59,7 +59,7 @@ class NestedBelongsTo implements ArgResolver
         $related = $this->relation->getRelated();
 
         return $related->newQuery()
-            ->where($this->relation->getOwnerKeyName(), $id)
+            ->where($this->relation->getQualifiedOwnerKeyName(), $id)
             ->first()
             ?? throw new Error('Cannot connect non-existing ' . class_basename($related) . " {$id}.");
     }
