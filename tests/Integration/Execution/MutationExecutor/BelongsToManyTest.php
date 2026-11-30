@@ -3,7 +3,6 @@
 namespace Tests\Integration\Execution\MutationExecutor;
 
 use Faker\Provider\Lorem;
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Role;
@@ -1124,7 +1123,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL, [
             'roleID' => $role->id,
             'userID' => $otherRolesUser->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherRolesUser->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherRolesUser->id}.");
 
         $this->assertNotNull(User::find($otherRolesUser->id));
         $this->assertCount(1, $otherRole->users()->get());
@@ -1258,7 +1257,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL, [
             'roleID' => $role->id,
             'userID' => $otherRolesUser->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherRolesUser->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherRolesUser->id}.");
 
         $otherRolesUser->refresh();
 
@@ -1291,7 +1290,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL, [
             'roleID' => $role->id,
             'userID' => $otherRolesUser->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherRolesUser->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherRolesUser->id}.");
 
         $otherRolesUser->refresh();
 
@@ -1361,7 +1360,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL, [
             'roleID' => $role->id,
             'userIDs' => [$user->id, $otherUser->id],
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUser->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUser->id}.");
 
         $this->assertNotNull(User::find($user->id));
         $this->assertNotNull(User::find($otherUser->id));
@@ -1429,7 +1428,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL, [
             'roleID' => $role->id,
             'userID' => "{$user->id}.5",
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel(["{$user->id}.5"]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$user->id}.5.");
 
         $this->assertNotNull(User::find($user->id));
         $this->assertCount(1, $role->users()->get());
@@ -1526,7 +1525,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL, [
             'roleID' => $role->id,
             'userIDs' => [$user->id, $otherUser->id],
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUser->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUser->id}.");
 
         $this->assertCount(1, $role->users()->get());
     }

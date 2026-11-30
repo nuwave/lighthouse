@@ -2,7 +2,6 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Tag;
 use Tests\Utils\Models\Task;
@@ -391,7 +390,7 @@ final class MorphToManyTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
             'tagID' => $otherTasksTag->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherTasksTag->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksTag->id}.");
 
         $otherTasksTag->refresh();
 

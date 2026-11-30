@@ -2,7 +2,6 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Post;
@@ -569,7 +568,7 @@ final class HasOneTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
             'postID' => $otherTasksPost->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherTasksPost->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksPost->id}.");
 
         $this->assertNotNull(Post::find($otherTasksPost->id));
     }
@@ -599,7 +598,7 @@ final class HasOneTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
             'postID' => $otherTasksPost->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherTasksPost->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksPost->id}.");
 
         $otherTasksPost->refresh();
         $this->assertSame('original', $otherTasksPost->title);
@@ -631,7 +630,7 @@ final class HasOneTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
             'postID' => $otherTasksPost->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherTasksPost->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksPost->id}.");
 
         $otherTasksPost->refresh();
         $this->assertSame('original', $otherTasksPost->title);

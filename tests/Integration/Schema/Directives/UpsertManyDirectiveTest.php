@@ -5,7 +5,6 @@ namespace Tests\Integration\Schema\Directives;
 use GraphQL\Type\Definition\Type;
 use Illuminate\Container\Container;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use Nuwave\Lighthouse\Execution\Arguments\UpsertModel;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
 use Tests\DBTestCase;
@@ -579,7 +578,7 @@ GRAPHQL;
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $otherUsersTask->refresh();
         $this->assertSame('original', $otherUsersTask->name);

@@ -4,7 +4,6 @@ namespace Tests\Integration\Schema\Directives;
 
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use Nuwave\Lighthouse\Schema\Directives\ModifyModelExistenceDirective;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Post;
@@ -476,7 +475,7 @@ final class DeleteDirectiveTest extends DBTestCase
         GRAPHQL, [
             'id' => $user->id,
             'deleteTasks' => [$otherUsersTask->id],
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $this->assertNotNull(Task::find($otherUsersTask->id));
     }
@@ -511,7 +510,7 @@ final class DeleteDirectiveTest extends DBTestCase
         GRAPHQL, [
             'id' => $user->id,
             'deleteRoles' => [$otherUsersRole->id],
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersRole->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersRole->id}.");
 
         $this->assertNotNull(Role::find($otherUsersRole->id));
         $this->assertCount(1, $otherUsersRole->users()->get());

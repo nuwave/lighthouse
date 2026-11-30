@@ -2,7 +2,6 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Image;
@@ -610,7 +609,7 @@ final class MorphManyTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
             'imageID' => $otherTasksImage->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherTasksImage->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksImage->id}.");
 
         $this->assertNotNull(Image::find($otherTasksImage->id));
     }
@@ -640,7 +639,7 @@ final class MorphManyTest extends DBTestCase
         GRAPHQL, [
             'taskID' => $task->id,
             'imageID' => $otherTasksImage->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherTasksImage->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksImage->id}.");
 
         $otherTasksImage->refresh();
         $this->assertSame('original', $otherTasksImage->url);

@@ -3,7 +3,6 @@
 namespace Tests\Integration\Schema\Directives;
 
 use Illuminate\Database\QueryException;
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use Nuwave\Lighthouse\Execution\Arguments\UpdateModel;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Category;
@@ -631,7 +630,7 @@ final class UpdateDirectiveTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $otherUsersTask->refresh();
         $this->assertSame('original', $otherUsersTask->name);

@@ -2,7 +2,6 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
-use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\CustomPrimaryKey;
@@ -911,7 +910,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $this->assertNotNull(Task::find($otherUsersTask->id));
     }
@@ -1073,7 +1072,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $otherUsersTask->refresh();
 
@@ -1134,7 +1133,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $otherUsersTask->refresh();
         $this->assertSame('original', $otherUsersTask->name);
@@ -1219,7 +1218,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $otherUsersTask->refresh();
         $this->assertSame('original', $otherUsersTask->name);
@@ -1251,7 +1250,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskID' => $otherUsersTask->id,
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
     }
 
     public function testUpsertHasManyWithMissingIDCreatesWhenScopedToParent(): void
@@ -1429,7 +1428,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL, [
             'userID' => $user->id,
             'taskIDs' => [$task->id, $otherUsersTask->id],
-        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel([$otherUsersTask->id]));
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherUsersTask->id}.");
 
         $task->refresh();
         $this->assertSame($user->id, $task->user_id);
