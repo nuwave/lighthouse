@@ -130,12 +130,12 @@ class TypeRegistry
             return $this->types[$name];
         }
 
-        if (isset($this->documentAST->types[$name])) {
-            return $this->types[$name] = $this->handle($this->documentAST->types[$name]);
-        }
-
         if (isset($this->lazyTypes[$name])) {
             return $this->types[$name] = $this->lazyTypes[$name]();
+        }
+
+        if (isset($this->documentAST->types[$name])) {
+            return $this->types[$name] = $this->handle($this->documentAST->types[$name]);
         }
 
         $standardTypes = Type::getStandardTypes();
@@ -245,16 +245,16 @@ class TypeRegistry
      */
     public function possibleTypes(): array
     {
+        foreach ($this->lazyTypes as $name => $lazyType) {
+            $this->types[$name] ??= $lazyType();
+        }
+
         // Eagerly convert all types from the AST to find orphaned types.
         // An example is an object type that is only ever used through its interface.
         foreach ($this->documentAST->types as $typeDefinition) {
             $name = $typeDefinition->getName()->value;
 
             $this->types[$name] ??= $this->handle($typeDefinition);
-        }
-
-        foreach ($this->lazyTypes as $name => $lazyType) {
-            $this->types[$name] ??= $lazyType();
         }
 
         return array_filter($this->types);

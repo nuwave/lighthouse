@@ -93,26 +93,29 @@ final class ValidatorTest extends TestCase
 
     public function testAllowsOverwritingRegisteredTypeDefinedInSchema(): void
     {
-        $this->app->make(TypeRegistry::class)
+        $aOrB = new LaravelEnumType(AOrB::class);
+        $typeRegistry = $this->app->make(TypeRegistry::class);
+        $typeRegistry
             ->register(new LaravelEnumType(AOrB::class))
-            ->overwrite(new LaravelEnumType(AOrB::class));
+            ->overwrite($aOrB);
 
         $this->schema = self::SCHEMA_WITH_A_OR_B;
 
         $this->app->make(SchemaValidator::class)->validate();
-        $this->expectNotToPerformAssertions();
+        $this->assertSame($aOrB, $typeRegistry->get('AOrB'));
     }
 
     public function testAllowsOverwritingLazilyRegisteredTypeDefinedInSchema(): void
     {
-        $makeAOrB = static fn (): LaravelEnumType => new LaravelEnumType(AOrB::class);
-        $this->app->make(TypeRegistry::class)
-            ->registerLazy('AOrB', $makeAOrB)
-            ->overwriteLazy('AOrB', $makeAOrB);
+        $aOrB = new LaravelEnumType(AOrB::class);
+        $typeRegistry = $this->app->make(TypeRegistry::class);
+        $typeRegistry
+            ->registerLazy('AOrB', static fn (): LaravelEnumType => new LaravelEnumType(AOrB::class))
+            ->overwriteLazy('AOrB', static fn (): LaravelEnumType => $aOrB);
 
         $this->schema = self::SCHEMA_WITH_A_OR_B;
 
         $this->app->make(SchemaValidator::class)->validate();
-        $this->expectNotToPerformAssertions();
+        $this->assertSame($aOrB, $typeRegistry->get('AOrB'));
     }
 }
