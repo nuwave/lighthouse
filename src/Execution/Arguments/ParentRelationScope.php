@@ -80,7 +80,12 @@ class ParentRelationScope
             ->unique();
 
         $comparableIDs = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true)
-            ? array_map('intval', $ids)
+            ? array_map(
+                static fn (mixed $id): mixed => is_string($id) && ctype_digit($id)
+                    ? (int) $id
+                    : $id,
+                $ids,
+            )
             : $ids;
         $unrelatedIDs = array_intersect_key(
             $ids,

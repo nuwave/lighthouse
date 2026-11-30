@@ -1407,6 +1407,34 @@ final class BelongsToManyTest extends DBTestCase
         ]);
     }
 
+    public function testDeleteBelongsToManyWithFractionalIDFailsWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $role = factory(Role::class)->create();
+        $user = factory(User::class)->create();
+        $role->users()->attach($user);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($roleID: ID!, $userID: ID!) {
+            updateRole(input: {
+                id: $roleID
+                users: {
+                    delete: [$userID]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'roleID' => $role->id,
+            'userID' => "{$user->id}.5",
+        ])->assertGraphQLErrorMessage(ParentRelationScope::unrelatedModel(["{$user->id}.5"]));
+
+        $this->assertNotNull(User::find($user->id));
+        $this->assertCount(1, $role->users()->get());
+    }
+
     public function testDeleteBelongsToManyWithZeroPaddedIDWhenScopedToParent(): void
     {
         config(['lighthouse.nested_mutations_scope_to_parent' => true]);
