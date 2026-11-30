@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Pagination\PaginationArgs;
 use Nuwave\Lighthouse\Pagination\ZeroPerPageLengthAwarePaginator;
 use Nuwave\Lighthouse\Support\Utils;
@@ -55,11 +56,14 @@ class PaginatedModelsLoader implements ModelsLoader
     {
         $first = $this->paginationArgs->first;
 
+        // One query per row, not per instance
+        $uniqueParents = $parents->unique(static fn (Model $model): string => ModelKey::build($model));
+
         $parentGroups = new Collection(
             $first === null
-                ? $this->groupParentsByConstraints($parents)
+                ? $this->groupParentsByConstraints($uniqueParents)
                 // Each parent is limited separately
-                : array_map(static fn (Model $model): array => [$model], $parents->all()),
+                : array_map(static fn (Model $model): array => [$model], $uniqueParents->all()),
         );
 
         $relations = $parentGroups
@@ -74,8 +78,6 @@ class PaginatedModelsLoader implements ModelsLoader
                     $select = Utils::callProtected($relation, 'shouldSelect', ['*']);
                     $relation->addSelect($select);
                 }
-
-                $relation->initRelation($models, $this->relation);
 
                 if ($first !== null) {
                     return $relation->forPage($this->paginationArgs->page, $first);
@@ -253,12 +255,13 @@ class PaginatedModelsLoader implements ModelsLoader
      */
     protected function associateRelationModels(EloquentCollection $parents, EloquentCollection $relatedModels): void
     {
-        $this->relationInstance($parents)
-            ->match(
-                $parents->all(),
-                $relatedModels,
-                $this->relation,
-            );
+        $relation = $this->relationInstance($parents);
+        $relation->initRelation($parents->all(), $this->relation);
+        $relation->match(
+            $parents->all(),
+            $relatedModels,
+            $this->relation,
+        );
     }
 
     /** @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents */

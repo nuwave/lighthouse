@@ -101,6 +101,7 @@ input CreateUserInput {
 ```
 
 To create a new model and connect it to an existing model, pass the ID of the model you want to associate.
+If no model with that ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 
 ```graphql
 mutation {
@@ -286,6 +287,7 @@ input ConnectImageableInput {
 ```
 
 You can use `connect` to associate existing models.
+If no model of that type and ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 
 ```graphql
 mutation {
