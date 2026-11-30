@@ -243,6 +243,38 @@ final class SubscriptionTest extends TestCase
         ]);
     }
 
+    public function testStoresEnumVariableByNameWhenInternalValueIsAnotherName(): void
+    {
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        enum Role {
+            USER @enum(value: "ADMIN")
+            ADMIN @enum(value: "superuser")
+        }
+
+        extend type Subscription {
+            onRoleChanged(role: Role!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($role: Role!) {
+            onRoleChanged(role: $role) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'role' => 'USER',
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_ROLE_CHANGED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(['role' => 'ADMIN'], $subscriber->args);
+        $this->assertSame(['role' => 'USER'], $subscriber->variables);
+    }
+
     public function testStoresInputObjectVariableWithCustomParseValueUnchanged(): void
     {
         $typeRegistry = $this->app->make(TypeRegistry::class);
