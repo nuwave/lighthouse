@@ -85,9 +85,7 @@ class NestedManyToMany implements ArgResolver
                 $args->arguments['disconnect']->toPlain(),
             );
 
-            if (ParentRelationScope::applies($relation)) {
-                ParentRelationScope::findMany($relation, $disconnectIDs);
-            }
+            ParentRelationScope::assertRelated($relation, $disconnectIDs);
 
             $relation->detach($disconnectIDs);
         }

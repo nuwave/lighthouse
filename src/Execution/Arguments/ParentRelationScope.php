@@ -102,6 +102,19 @@ class ParentRelationScope
      * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>  $relation
      * @param  array<mixed>  $ids
      */
+    public static function assertRelated(Relation $relation, array $ids): void
+    {
+        if (! self::applies($relation)) {
+            return;
+        }
+
+        self::findMany($relation, $ids);
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Relations\Relation<\Illuminate\Database\Eloquent\Model>  $relation
+     * @param  array<mixed>  $ids
+     */
     public static function delete(Relation $relation, array $ids): void
     {
         if (! self::applies($relation)) {
