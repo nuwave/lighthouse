@@ -118,21 +118,20 @@ final class BelongsToTest extends DBTestCase
 
     public function testConnectNonExisting(): void
     {
-        $this
-            ->graphQL(/** @lang GraphQL */ '
-            mutation {
-                createTask(input: {
-                    name: "foo"
-                    user: {
-                        connect: 1
-                    }
-                }) {
-                    id
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createTask(input: {
+                name: "foo"
+                user: {
+                    connect: 1
                 }
+            }) {
+                id
             }
-            ')
-            ->dump()
-            ->assertGraphQLErrorMessage('Can not connect non-existing User 1');
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot connect non-existing User 1.');
+
+        $this->assertSame(0, Task::count());
     }
 
     public function testBelongsToExplicitNullHasNoEffect(): void

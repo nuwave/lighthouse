@@ -102,6 +102,7 @@ input CreateUserInput {
 ```
 
 To create a new model and connect it to an existing model, pass the ID of the model you want to associate.
+If no model with that ID exists, the mutation fails with an error.
 
 ```graphql
 mutation {
