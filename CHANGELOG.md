@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## Unreleased
+
+### Fixed
+
+- Replay subscriptions with variables whose internal representation differs from their input, e.g. enum values https://github.com/nuwave/lighthouse/pull/1415
+
 ## v6.74.3
 
 ### Fixed

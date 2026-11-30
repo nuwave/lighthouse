@@ -4,6 +4,11 @@ namespace Nuwave\Lighthouse\Subscriptions;
 
 use GraphQL\Language\AST\DocumentNode;
 use GraphQL\Language\AST\NodeList;
+use GraphQL\Type\Definition\InputObjectType;
+use GraphQL\Type\Definition\InputType;
+use GraphQL\Type\Definition\LeafType;
+use GraphQL\Type\Definition\ListOfType;
+use GraphQL\Type\Definition\NonNull;
 use GraphQL\Utils\AST;
 use Illuminate\Container\Container;
 use Illuminate\Support\Str;
@@ -61,7 +66,7 @@ class Subscriber
     ) {
         $this->fieldName = $resolveInfo->fieldName;
         $this->channel = self::uniqueChannelName();
-        $this->variables = $resolveInfo->variableValues;
+        $this->variables = $this->externalVariables($resolveInfo);
 
         $xSocketID = request()->header('X-Socket-ID');
         // @phpstan-ignore-next-line
@@ -126,6 +131,66 @@ class Subscriber
             : 'private';
 
         return $channelType . '-lighthouse-' . Str::random(32) . '-' . time();
+    }
+
+    /**
+     * Revert coerced variables to their input representation, so replaying the query coerces them again.
+     *
+     * @return array<string, mixed>
+     */
+    protected function externalVariables(ResolveInfo $resolveInfo): array
+    {
+        $externalVariables = [];
+        foreach ($resolveInfo->operation->variableDefinitions as $variableDefinition) {
+            $variableName = $variableDefinition->variable->name->value;
+            if (! array_key_exists($variableName, $resolveInfo->variableValues)) {
+                continue;
+            }
+
+            $variableType = AST::typeFromAST([$resolveInfo->schema, 'getType'], $variableDefinition->type);
+            assert($variableType instanceof InputType, 'validated before execution');
+
+            $externalVariables[$variableName] = $this->externalValue($resolveInfo->variableValues[$variableName], $variableType);
+        }
+
+        return $externalVariables;
+    }
+
+    protected function externalValue(mixed $internalValue, InputType $type): mixed
+    {
+        if ($type instanceof NonNull) {
+            $wrappedType = $type->getWrappedType();
+            assert($wrappedType instanceof InputType, 'wrapped types of input types are input types');
+
+            return $this->externalValue($internalValue, $wrappedType);
+        }
+
+        if ($internalValue === null) {
+            return null;
+        }
+
+        if ($type instanceof ListOfType) {
+            $itemType = $type->getWrappedType();
+            assert($itemType instanceof InputType, 'wrapped types of input types are input types');
+
+            return array_map(
+                fn (mixed $item): mixed => $this->externalValue($item, $itemType),
+                $internalValue,
+            );
+        }
+
+        if ($type instanceof InputObjectType) {
+            $externalFields = [];
+            foreach ($internalValue as $fieldName => $fieldValue) {
+                $externalFields[$fieldName] = $this->externalValue($fieldValue, $type->getField($fieldName)->getType());
+            }
+
+            return $externalFields;
+        }
+
+        assert($type instanceof LeafType, 'other input types were exhausted');
+
+        return $type->serialize($internalValue);
     }
 
     protected function contextSerializer(): SerializesContext
