@@ -37,7 +37,6 @@ class NestedManyToMany implements ArgResolver
             $saveModel = new ResolveNested(new SaveModel($relation));
 
             foreach ($args->arguments['create']->value as $childArgs) {
-                // @phpstan-ignore-next-line Relation&Builder mixin not recognized
                 $saveModel($relation->make(), $childArgs);
             }
         }
@@ -46,7 +45,6 @@ class NestedManyToMany implements ArgResolver
             $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation)));
 
             foreach ($args->arguments['update']->value as $childArgs) {
-                // @phpstan-ignore-next-line Relation&Builder mixin not recognized
                 $updateModel($relation->make(), $childArgs);
             }
         }
@@ -55,7 +53,6 @@ class NestedManyToMany implements ArgResolver
             $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation)));
 
             foreach ($args->arguments['upsert']->value as $childArgs) {
-                // @phpstan-ignore-next-line Relation&Builder mixin not recognized
                 $upsertModel($relation->make(), $childArgs);
             }
         }
@@ -96,8 +93,7 @@ class NestedManyToMany implements ArgResolver
             return [];
         }
 
-        // Since GraphQL inputs are monomorphic, we can look at the first
-        // given value for an argument and deduce the type of all values.
+        // Since GraphQL inputs are monomorphic, we can look at the first given value for an argument and deduce the type of all values.
         $exemplaryValue = $values[0];
 
         // We assume that the values contain pivot information
@@ -111,7 +107,7 @@ class NestedManyToMany implements ArgResolver
             return $relationArray;
         }
 
-        // The default case is simply a flat array of IDs which we don't have to transform
+        // The default case is a flat array of IDs which we don't have to transform
         return $values;
     }
 }

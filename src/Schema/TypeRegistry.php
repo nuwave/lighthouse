@@ -39,6 +39,15 @@ use Nuwave\Lighthouse\Support\Utils;
  */
 class TypeRegistry
 {
+    // TODO use Type::BUILT_IN_SCALAR_NAMES once webonyx/graphql-php ^15.31 is required
+    protected const BUILT_IN_SCALAR_NAMES = [
+        Type::INT,
+        Type::FLOAT,
+        Type::STRING,
+        Type::BOOLEAN,
+        Type::ID,
+    ];
+
     /** Lazily initialized. */
     protected FieldFactory $fieldFactory;
 
@@ -219,9 +228,8 @@ class TypeRegistry
      */
     public function possibleTypes(): array
     {
-        // Make sure all the types from the AST are eagerly converted
-        // to find orphaned types, such as an object type that is only
-        // ever used through its association to an interface.
+        // Eagerly convert all types from the AST to find orphaned types.
+        // An example is an object type that is only ever used through its interface.
         foreach ($this->documentAST->types as $typeDefinition) {
             $name = $typeDefinition->getName()->value;
 
@@ -238,15 +246,14 @@ class TypeRegistry
     /**
      * Built-in scalar types that are overridden in this schema.
      *
-     * A scalar override is a type named after a built-in scalar such as `String`,
-     * defined in the schema or registered programmatically.
+     * A scalar override is a type named after a built-in scalar such as `String`, defined in the schema or registered programmatically.
      *
      * @return array<int, \GraphQL\Type\Definition\ScalarType>
      */
     public function scalarOverrides(): array
     {
         $overrides = [];
-        foreach (Type::BUILT_IN_SCALAR_NAMES as $name) {
+        foreach (self::BUILT_IN_SCALAR_NAMES as $name) {
             if (
                 isset($this->types[$name])
                 || isset($this->documentAST->types[$name])

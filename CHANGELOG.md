@@ -7,6 +7,34 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.74.2
+
+### Changed
+
+- Improve wording of directive descriptions https://github.com/nuwave/lighthouse/pull/2812
+
+### Fixed
+
+- Fix directive definitions in docs that differ from the code https://github.com/nuwave/lighthouse/pull/2812
+
+## v6.74.1
+
+### Fixed
+
+- Support all versions of `webonyx/graphql-php` ^15 again https://github.com/nuwave/lighthouse/pull/2815
+
+## v6.74.0
+
+### Added
+
+- Support JSON operators in `@whereConditions` https://github.com/nuwave/lighthouse/pull/2793
+
+## v6.73.0
+
+### Added
+
+- Allow injecting into every element of a list using an asterisk `*` wildcard path segment in `@inject` https://github.com/nuwave/lighthouse/pull/2280
+
 ## v6.72.5
 
 ### Changed
