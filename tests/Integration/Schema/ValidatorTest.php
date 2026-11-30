@@ -11,6 +11,17 @@ use Tests\Utils\LaravelEnums\AOrB;
 
 final class ValidatorTest extends TestCase
 {
+    private const SCHEMA_WITH_A_OR_B = /** @lang GraphQL */ <<<'GRAPHQL'
+    type Query {
+        foo: AOrB
+    }
+
+    enum AOrB {
+        A
+        B
+    }
+    GRAPHQL;
+
     public function testOutputTypeUsedAsInput(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
@@ -34,16 +45,7 @@ final class ValidatorTest extends TestCase
         $this->app->make(TypeRegistry::class)
             ->register(new LaravelEnumType(AOrB::class));
 
-        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
-        type Query {
-            foo: AOrB
-        }
-
-        enum AOrB {
-            A
-            B
-        }
-        GRAPHQL;
+        $this->schema = self::SCHEMA_WITH_A_OR_B;
 
         $schemaValidator = $this->app->make(SchemaValidator::class);
 
@@ -76,21 +78,39 @@ final class ValidatorTest extends TestCase
         $schemaValidator->validate();
     }
 
-    public function testOverwrittenTypeAlsoDefinedInSchema(): void
+    public function testLazilyRegisteredTypeAlsoDefinedInSchema(): void
     {
         $this->app->make(TypeRegistry::class)
+            ->registerLazy('AOrB', static fn (): LaravelEnumType => new LaravelEnumType(AOrB::class));
+
+        $this->schema = self::SCHEMA_WITH_A_OR_B;
+
+        $schemaValidator = $this->app->make(SchemaValidator::class);
+
+        $this->expectExceptionObject(TypeRegistry::triedToRegisterPresentType('AOrB'));
+        $schemaValidator->validate();
+    }
+
+    public function testAllowsOverwritingRegisteredTypeDefinedInSchema(): void
+    {
+        $this->app->make(TypeRegistry::class)
+            ->register(new LaravelEnumType(AOrB::class))
             ->overwrite(new LaravelEnumType(AOrB::class));
 
-        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
-        type Query {
-            foo: AOrB
-        }
+        $this->schema = self::SCHEMA_WITH_A_OR_B;
 
-        enum AOrB {
-            A
-            B
-        }
-        GRAPHQL;
+        $this->app->make(SchemaValidator::class)->validate();
+        $this->expectNotToPerformAssertions();
+    }
+
+    public function testAllowsOverwritingLazilyRegisteredTypeDefinedInSchema(): void
+    {
+        $makeAOrB = static fn (): LaravelEnumType => new LaravelEnumType(AOrB::class);
+        $this->app->make(TypeRegistry::class)
+            ->registerLazy('AOrB', $makeAOrB)
+            ->overwriteLazy('AOrB', $makeAOrB);
+
+        $this->schema = self::SCHEMA_WITH_A_OR_B;
 
         $this->app->make(SchemaValidator::class)->validate();
         $this->expectNotToPerformAssertions();
