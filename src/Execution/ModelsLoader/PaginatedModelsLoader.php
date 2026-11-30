@@ -9,11 +9,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Pagination\PaginationArgs;
 use Nuwave\Lighthouse\Pagination\ZeroPerPageLengthAwarePaginator;
 use Nuwave\Lighthouse\Support\Utils;
-
-use function Safe\json_encode;
 
 class PaginatedModelsLoader implements ModelsLoader
 {
@@ -49,6 +48,8 @@ class PaginatedModelsLoader implements ModelsLoader
     protected function loadRelatedModels(EloquentCollection $parents): EloquentCollection
     {
         $relations = $parents->toBase()
+            // One query per row, not per instance
+            ->unique(static fn (Model $model): string => ModelKey::build($model))
             ->map(function (Model $model) use ($parents): Relation {
                 $relation = $this->relationInstance($parents);
 
@@ -61,16 +62,12 @@ class PaginatedModelsLoader implements ModelsLoader
                     $relation->addSelect($select);
                 }
 
-                $relation->initRelation([$model], $this->relation);
-
-                // @phpstan-ignore-next-line Builder mixin is not understood
                 return $relation->forPage($this->paginationArgs->page, $this->paginationArgs->first);
             });
 
         // Merge all the relation queries into a single query with UNION ALL.
 
         $firstRelation = $relations->shift();
-        // @phpstan-ignore function.impossibleType,instanceof.alwaysFalse
         assert($firstRelation instanceof Relation, 'Non-null because only non-empty lists of parents are passed into this loader.');
 
         // Use ->getQuery() to respect model scopes, such as soft deletes
@@ -84,9 +81,8 @@ class PaginatedModelsLoader implements ModelsLoader
         $relatedModels = $mergedRelationQuery->get();
 
         return $relatedModels->unique(
-            // Compare all attributes because there might not be a unique primary key
-            // or there could be differing pivot attributes.
-            static fn (Model $relatedModel): string => json_encode($relatedModel->getRawOriginal()),
+            // Compare all attributes because there might not be a unique primary key or there could be differing pivot attributes.
+            static fn (Model $relatedModel): string => serialize($relatedModel->getRawOriginal()),
         );
     }
 
@@ -167,12 +163,13 @@ class PaginatedModelsLoader implements ModelsLoader
      */
     protected function associateRelationModels(EloquentCollection $parents, EloquentCollection $relatedModels): void
     {
-        $this->relationInstance($parents)
-            ->match(
-                $parents->all(),
-                $relatedModels,
-                $this->relation,
-            );
+        $relation = $this->relationInstance($parents);
+        $relation->initRelation($parents->all(), $this->relation);
+        $relation->match(
+            $parents->all(),
+            $relatedModels,
+            $this->relation,
+        );
     }
 
     /** @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents */

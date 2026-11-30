@@ -24,8 +24,7 @@ class ResolverProvider implements ProvidesResolver
                 $this->throwMissingResolver($fieldValue);
             }
 
-            // Return any non-null value to continue nested field resolution
-            // when the root Query type is returned as part of the result.
+            // Return any non-null value to continue nested field resolution when the root Query type is returned as part of the result.
             $queryTypeName = $parent->documentAST->rootTypes[RootType::QUERY];
             if (ASTHelper::getUnderlyingTypeName($fieldValue->getField()) === $queryTypeName) {
                 return static fn (): bool => true;

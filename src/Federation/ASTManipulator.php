@@ -71,8 +71,7 @@ class ASTManipulator
 
     protected function addRootFields(DocumentAST &$documentAST): void
     {
-        // In federation, it is fine for a schema to not have a user-defined root query type,
-        // since we add two federation related fields to it here.
+        // In federation, it is fine for a schema to not have a user-defined root query type, since we add two federation related fields to it here.
         $queryTypeName = $documentAST->rootTypes[RootType::QUERY];
         $documentAST->types[$queryTypeName] ??= $this->defaultQueryType($queryTypeName);
 

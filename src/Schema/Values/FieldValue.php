@@ -2,11 +2,11 @@
 
 namespace Nuwave\Lighthouse\Schema\Values;
 
-use GraphQL\Deferred;
 use GraphQL\Language\AST\FieldDefinitionNode;
 use GraphQL\Type\Definition\ResolveInfo as BaseResolveInfo;
 use Illuminate\Container\Container;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSetFactory;
+use Nuwave\Lighthouse\Execution\Resolved;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Execution\Utils\FieldPath;
 use Nuwave\Lighthouse\Schema\RootType;
@@ -129,14 +129,10 @@ class FieldValue
      */
     public function resultHandler(callable $handle): void
     {
-        $this->wrapResolver(static fn (callable $resolver): \Closure => static function (mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo) use ($resolver, $handle): mixed {
-            $resolved = $resolver($root, $args, $context, $resolveInfo);
-            if ($resolved instanceof Deferred) {
-                return $resolved->then(static fn (mixed $result): mixed => $handle($result, $args, $context, $resolveInfo));
-            }
-
-            return $handle($resolved, $args, $context, $resolveInfo);
-        });
+        $this->wrapResolver(static fn (callable $resolver): \Closure => (static fn (mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): mixed => Resolved::handle(
+            $resolver($root, $args, $context, $resolveInfo),
+            static fn (mixed $result): mixed => $handle($result, $args, $context, $resolveInfo),
+        )));
     }
 
     /**
@@ -160,8 +156,8 @@ class FieldValue
      */
     public function finishResolver(callable $resolver): callable
     {
-        // We expect the wrapped resolvers to run in order, but nesting them causes the last
-        // applied wrapper to be run first. Thus, we reverse the wrappers before applying them.
+        // We expect the wrapped resolvers to run in order, but nesting them causes the last applied wrapper to be run first.
+        // Thus, we reverse the wrappers before applying them.
         foreach (array_reverse($this->resolverWrappers) as $wrapper) {
             $resolver = $wrapper($resolver);
         }
