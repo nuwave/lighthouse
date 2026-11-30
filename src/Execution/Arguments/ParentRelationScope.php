@@ -79,13 +79,9 @@ class ParentRelationScope
             ->get()
             ->unique();
 
-        $comparableIDs = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true)
-            ? array_map(
-                static fn (mixed $id): mixed => is_string($id) && ctype_digit($id)
-                    ? (int) $id
-                    : $id,
-                $ids,
-            )
+        $hasIntegerKey = in_array($relation->getRelated()->getKeyType(), ['int', 'integer'], true);
+        $comparableIDs = $hasIntegerKey
+            ? array_map([self::class, 'digitsToInt'], $ids)
             : $ids;
         $unrelatedIDs = array_intersect_key(
             $ids,
@@ -209,5 +205,12 @@ class ParentRelationScope
             ->select(
                 $relation->getRelated()->qualifyColumn('*'),
             );
+    }
+
+    protected static function digitsToInt(mixed $id): mixed
+    {
+        return is_string($id) && ctype_digit($id)
+            ? (int) $id
+            : $id;
     }
 }
