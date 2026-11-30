@@ -18,8 +18,6 @@ use Tests\Utils\Models\User;
 
 final class ScopeToParentTest extends DBTestCase
 {
-    private const UNRELATED_MESSAGE = 'Cannot modify a model that is not related to the given parent.';
-
     protected string $schema = /** @lang GraphQL */ <<<'GRAPHQL'
     type User {
         id: ID!
@@ -192,19 +190,38 @@ final class ScopeToParentTest extends DBTestCase
         }
     }
 
-    /** @return iterable<string, array{string, bool}> */
-    public static function directives(): iterable
+    /** @return iterable<string, array{string}> */
+    public static function updatingDirectives(): iterable
     {
-        yield '@delete' => ['deleteTasks: [%d]', true];
-        yield '@update' => ['updateTask: {id: %d, name: "changed"}', false];
-        yield '@upsert' => ['upsertTask: {id: %d, name: "changed"}', false];
-        yield '@updateMany' => ['updateTasks: [{id: %d, name: "changed"}]', false];
-        yield '@upsertMany' => ['upsertTasks: [{id: %d, name: "changed"}]', false];
+        yield '@update' => ['updateTask: {id: %d, name: "changed"}'];
+        yield '@upsert' => ['upsertTask: {id: %d, name: "changed"}'];
+        yield '@updateMany' => ['updateTasks: [{id: %d, name: "changed"}]'];
+        yield '@upsertMany' => ['upsertTasks: [{id: %d, name: "changed"}]'];
     }
 
-    /** @dataProvider directives */
-    #[DataProvider('directives')]
-    public function testDirectiveModifiesRelatedTask(string $input, bool $deletes): void
+    /** @return iterable<string, array{string}> */
+    public static function directives(): iterable
+    {
+        yield '@delete' => ['deleteTasks: [%d]'];
+        yield from self::updatingDirectives();
+    }
+
+    public function testDeleteDirectiveDeletesRelatedTask(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $user = factory(User::class)->create();
+        $task = $this->attachTask($user);
+
+        $this->directiveMutation($user, 'deleteTasks: [%d]', $task)
+            ->assertGraphQLErrorFree();
+
+        $this->assertNull(Task::find($task->id));
+    }
+
+    /** @dataProvider updatingDirectives */
+    #[DataProvider('updatingDirectives')]
+    public function testUpdatingDirectiveUpdatesRelatedTask(string $input): void
     {
         config(['lighthouse.nested_mutations_scope_to_parent' => true]);
 
@@ -214,12 +231,12 @@ final class ScopeToParentTest extends DBTestCase
         $this->directiveMutation($user, $input, $task)
             ->assertGraphQLErrorFree();
 
-        $this->assertDirectiveApplied($task, $deletes);
+        $this->assertSame('changed', $task->refresh()->name);
     }
 
     /** @dataProvider directives */
     #[DataProvider('directives')]
-    public function testDirectiveRejectsUnrelatedTask(string $input, bool $deletes): void
+    public function testDirectiveRejectsUnrelatedTask(string $input): void
     {
         config(['lighthouse.nested_mutations_scope_to_parent' => true]);
 
@@ -233,9 +250,20 @@ final class ScopeToParentTest extends DBTestCase
         $this->assertNotSame('changed', $unrelated->refresh()->name);
     }
 
-    /** @dataProvider directives */
-    #[DataProvider('directives')]
-    public function testDirectiveModifiesUnrelatedTaskWhenOptionIsOff(string $input, bool $deletes): void
+    public function testDeleteDirectiveDeletesUnrelatedTaskWhenOptionIsOff(): void
+    {
+        $user = factory(User::class)->create();
+        $unrelated = $this->attachTask(factory(User::class)->create());
+
+        $this->directiveMutation($user, 'deleteTasks: [%d]', $unrelated)
+            ->assertGraphQLErrorFree();
+
+        $this->assertNull(Task::find($unrelated->id));
+    }
+
+    /** @dataProvider updatingDirectives */
+    #[DataProvider('updatingDirectives')]
+    public function testUpdatingDirectiveUpdatesUnrelatedTaskWhenOptionIsOff(string $input): void
     {
         $user = factory(User::class)->create();
         $unrelated = $this->attachTask(factory(User::class)->create());
@@ -243,7 +271,7 @@ final class ScopeToParentTest extends DBTestCase
         $this->directiveMutation($user, $input, $unrelated)
             ->assertGraphQLErrorFree();
 
-        $this->assertDirectiveApplied($unrelated, $deletes);
+        $this->assertSame('changed', $unrelated->refresh()->name);
     }
 
     public function testChecksAllDeletedIDsBeforeDeletingAny(): void
@@ -255,7 +283,7 @@ final class ScopeToParentTest extends DBTestCase
         $unrelated = $this->attachTask(factory(User::class)->create());
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateUser(input: {id: {$user->id}, tasks: {delete: [{$own->id}, {$unrelated->id}]}}) { id } }")
-            ->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
 
         $this->assertNotNull(Task::find($own->id));
         $this->assertNotNull(Task::find($unrelated->id));
@@ -270,7 +298,7 @@ final class ScopeToParentTest extends DBTestCase
         $unrelated = $this->attachRole(factory(User::class)->create());
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateUser(input: {id: {$user->id}, roles: {disconnect: [{$own->id}, {$unrelated->id}]}}) { id } }")
-            ->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
 
         $this->assertTrue($user->roles()->whereKey($own->id)->exists());
     }
@@ -284,7 +312,7 @@ final class ScopeToParentTest extends DBTestCase
         $unrelated = $this->attachTask(factory(User::class)->create());
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateUser(input: {id: {$user->id}, tasksOrUnassigned: {delete: [{$unrelated->id}]}}) { id } }")
-            ->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
 
         $this->assertNotNull(Task::find($unrelated->id));
     }
@@ -298,7 +326,7 @@ final class ScopeToParentTest extends DBTestCase
         $unrelated = $this->attachTask(factory(User::class)->create());
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateUser(input: {id: {$user->id}, taskNames: {delete: [{$unrelated->id}]}}) { id } }")
-            ->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
         $this->assertNotNull(Task::find($unrelated->id));
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateUser(input: {id: {$user->id}, taskNames: {delete: [{$own->id}]}}) { id } }")
@@ -334,7 +362,7 @@ final class ScopeToParentTest extends DBTestCase
         $unrelatedUser->save();
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateRole(input: {id: {$role->id}, usersByCompany: {disconnect: [{$unrelatedUser->company_id}]}}) { id } }")
-            ->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
         $this->assertCount(1, $role->usersByCompany()->get());
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateRole(input: {id: {$role->id}, usersByCompany: {disconnect: [{$user->company_id}]}}) { id } }")
@@ -364,7 +392,7 @@ final class ScopeToParentTest extends DBTestCase
         $unrelated->delete();
 
         $this->graphQL(/** @lang GraphQL */ "mutation { updateUser(input: {id: {$user->id}, tasks: {upsert: [{id: {$unrelated->id}, name: \"changed\"}]}}) { id } }")
-            ->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
 
         $this->assertNotSame('changed', Task::withTrashed()->findOrFail($unrelated->id)->name);
     }
@@ -428,7 +456,7 @@ final class ScopeToParentTest extends DBTestCase
             $response->assertGraphQLErrorFree();
             $this->assertSame(2, $existing->refresh()->difficulty);
         } else {
-            $response->assertGraphQLErrorMessage(self::UNRELATED_MESSAGE);
+            $response->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent.');
             $this->assertSame(1, $existing->refresh()->difficulty);
         }
     }
@@ -532,14 +560,5 @@ final class ScopeToParentTest extends DBTestCase
         $argument = sprintf($input, $task->id);
 
         return $this->graphQL(/** @lang GraphQL */ "mutation { updateUserWithDirectives(input: {id: {$user->id}, {$argument}}) { id } }");
-    }
-
-    private function assertDirectiveApplied(Task $task, bool $deletes): void
-    {
-        if ($deletes) {
-            $this->assertNull(Task::find($task->id));
-        } else {
-            $this->assertSame('changed', $task->refresh()->name);
-        }
     }
 }
