@@ -47,9 +47,7 @@ class Subscriber
     public mixed $root;
 
     /**
-     * The variables passed to the subscription query, replayed on broadcast.
-     *
-     * Enum values hold their GraphQL names, use $args for coerced values.
+     * The variables passed to the subscription query, enum values by their GraphQL names for replay.
      *
      * @var array<string, mixed>
      */
@@ -68,7 +66,7 @@ class Subscriber
     ) {
         $this->fieldName = $resolveInfo->fieldName;
         $this->channel = self::uniqueChannelName();
-        $this->variables = $this->externalVariables($resolveInfo);
+        $this->variables = $this->replayableVariables($resolveInfo);
 
         $xSocketID = request()->header('X-Socket-ID');
         // @phpstan-ignore-next-line
@@ -136,13 +134,13 @@ class Subscriber
     }
 
     /**
-     * Revert coerced enum variables to their external representation, so replaying the query coerces them again.
+     * Revert coerced enum values to their GraphQL names, so replaying the query coerces them again.
      *
      * @return array<string, mixed>
      */
-    protected function externalVariables(ResolveInfo $resolveInfo): array
+    protected function replayableVariables(ResolveInfo $resolveInfo): array
     {
-        $externalVariables = [];
+        $replayableVariables = [];
         foreach ($resolveInfo->operation->variableDefinitions as $variableDefinition) {
             $variableName = $variableDefinition->variable->name->value;
             if (! array_key_exists($variableName, $resolveInfo->variableValues)) {
@@ -152,53 +150,57 @@ class Subscriber
             $variableType = AST::typeFromAST([$resolveInfo->schema, 'getType'], $variableDefinition->type);
             assert($variableType instanceof InputType, 'validated before execution');
 
-            $externalVariables[$variableName] = $this->externalValue($resolveInfo->variableValues[$variableName], $variableType);
+            $replayableVariables[$variableName] = $this->replayableValue($resolveInfo->variableValues[$variableName], $variableType);
         }
 
-        return $externalVariables;
+        return $replayableVariables;
     }
 
-    protected function externalValue(mixed $internalValue, InputType $type): mixed
+    protected function replayableValue(mixed $coercedValue, InputType $type): mixed
     {
         if ($type instanceof NonNull) {
             $wrappedType = $type->getWrappedType();
             assert($wrappedType instanceof InputType, 'wrapped types of input types are input types');
 
-            return $this->externalValue($internalValue, $wrappedType);
+            return $this->replayableValue($coercedValue, $wrappedType);
         }
 
-        if ($internalValue === null) {
+        if ($coercedValue === null) {
             return null;
         }
 
         if ($type instanceof ListOfType) {
-            $itemType = $type->getWrappedType();
-            assert($itemType instanceof InputType, 'wrapped types of input types are input types');
+            $listItemType = $type->getWrappedType();
+            assert($listItemType instanceof InputType, 'wrapped types of input types are input types');
 
             return array_map(
-                fn (mixed $item): mixed => $this->externalValue($item, $itemType),
-                $internalValue,
+                fn (mixed $listItem): mixed => $this->replayableValue($listItem, $listItemType),
+                $coercedValue,
             );
         }
 
         if ($type instanceof InputObjectType) {
-            if (! is_array($internalValue)) {
-                return $internalValue;
+            // A custom parseValue() may return anything, which replays as before
+            if (! is_array($coercedValue)) {
+                return $coercedValue;
             }
 
-            $externalFields = [];
-            foreach ($internalValue as $fieldName => $fieldValue) {
-                $externalFields[$fieldName] = $this->externalValue($fieldValue, $type->getField($fieldName)->getType());
+            $replayableFields = [];
+            foreach ($coercedValue as $fieldName => $fieldValue) {
+                $field = $type->findField($fieldName);
+                $replayableFields[$fieldName] = $field === null
+                    ? $fieldValue
+                    : $this->replayableValue($fieldValue, $field->getType());
             }
 
-            return $externalFields;
+            return $replayableFields;
         }
 
         if ($type instanceof EnumType) {
-            return $type->serialize($internalValue);
+            return $type->serialize($coercedValue);
         }
 
-        return $internalValue;
+        return $coercedValue;
     }
 
     protected function contextSerializer(): SerializesContext

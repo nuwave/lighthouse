@@ -53,6 +53,7 @@ final class SubscriptionTest extends TestCase
         type Subscription {
             onPostCreated: Post
             onPostUpdated(filter: PostFilter!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
         }
 
         type Mutation {
@@ -224,7 +225,7 @@ final class SubscriptionTest extends TestCase
     public function testBroadcastsSubscriptionWithEnumArgumentVariable(): void
     {
         $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
-        subscription OnPostUpdated($filter: PostFilter!) {
+        subscription ($filter: PostFilter!) {
             onPostUpdated(filter: $filter) {
                 title
             }
@@ -256,12 +257,12 @@ final class SubscriptionTest extends TestCase
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
         extend type Subscription {
             onPostSearched(search: PostSearch!): Post
-                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostUpdated")
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
         }
         GRAPHQL;
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
-        subscription OnPostSearched($search: PostSearch!) {
+        subscription ($search: PostSearch!) {
             onPostSearched(search: $search) {
                 title
             }
@@ -278,6 +279,75 @@ final class SubscriptionTest extends TestCase
 
         $this->assertEquals(
             ['search' => (object) ['title' => 'Foobar']],
+            $subscriber->variables,
+        );
+    }
+
+    public function testStoresInputObjectVariableWithUnknownFieldsUnchanged(): void
+    {
+        $typeRegistry = $this->app->make(TypeRegistry::class);
+        $typeRegistry->register(new InputObjectType([
+            'name' => 'PostSearch',
+            'fields' => [
+                'title' => Type::string(),
+            ],
+            'parseValue' => static fn (array $fields): array => ['heading' => $fields['title']],
+        ]));
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        extend type Subscription {
+            onPostSearched(search: PostSearch!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($search: PostSearch!) {
+            onPostSearched(search: $search) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'search' => [
+                'title' => 'Foobar',
+            ],
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_POST_SEARCHED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(
+            ['search' => ['heading' => 'Foobar']],
+            $subscriber->variables,
+        );
+    }
+
+    public function testStoresNullEnumListVariable(): void
+    {
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        extend type Subscription {
+            onPostFiltered(statuses: [PostStatus!]): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($statuses: [PostStatus!]) {
+            onPostFiltered(statuses: $statuses) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'statuses' => null,
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_POST_FILTERED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(
+            ['statuses' => null],
             $subscriber->variables,
         );
     }
