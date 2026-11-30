@@ -71,6 +71,9 @@ class TypeRegistry
      */
     protected array $lazyTypes = [];
 
+    /** @var array<string, true> */
+    protected array $registeredTypeNames = [];
+
     public function __construct(
         protected DirectiveLocator $directiveLocator,
         protected ArgumentFactory $argumentFactory,
@@ -127,12 +130,12 @@ class TypeRegistry
             return $this->types[$name];
         }
 
-        if (isset($this->documentAST->types[$name])) {
-            return $this->types[$name] = $this->handle($this->documentAST->types[$name]);
-        }
-
         if (isset($this->lazyTypes[$name])) {
             return $this->types[$name] = $this->lazyTypes[$name]();
+        }
+
+        if (isset($this->documentAST->types[$name])) {
+            return $this->types[$name] = $this->handle($this->documentAST->types[$name]);
         }
 
         $standardTypes = Type::getStandardTypes();
@@ -168,6 +171,7 @@ class TypeRegistry
         }
 
         $this->types[$name] = $type;
+        $this->registeredTypeNames[$name] = true;
 
         return $this;
     }
@@ -186,6 +190,7 @@ class TypeRegistry
         }
 
         $this->lazyTypes[$name] = $type;
+        $this->registeredTypeNames[$name] = true;
 
         return $this;
     }
@@ -199,7 +204,9 @@ class TypeRegistry
      */
     public function overwrite(Type $type): self
     {
-        $this->types[$type->name()] = $type;
+        $name = $type->name();
+        $this->types[$name] = $type;
+        unset($this->registeredTypeNames[$name]);
 
         return $this;
     }
@@ -214,11 +221,20 @@ class TypeRegistry
     public function overwriteLazy(string $name, callable $type): self
     {
         // The lazy type might have been resolved already
-        unset($this->types[$name]);
+        unset($this->types[$name], $this->registeredTypeNames[$name]);
 
         $this->lazyTypes[$name] = $type;
 
         return $this;
+    }
+
+    public function assertNoRegisteredTypeIsDefinedIn(DocumentAST $documentAST): void
+    {
+        foreach ($this->registeredTypeNames as $name => $_) {
+            if (isset($documentAST->types[$name])) {
+                throw self::triedToRegisterPresentType($name);
+            }
+        }
     }
 
     /**
@@ -228,16 +244,16 @@ class TypeRegistry
      */
     public function possibleTypes(): array
     {
+        foreach ($this->lazyTypes as $name => $lazyType) {
+            $this->types[$name] ??= $lazyType();
+        }
+
         // Eagerly convert all types from the AST to find orphaned types.
         // An example is an object type that is only ever used through its interface.
         foreach ($this->documentAST->types as $typeDefinition) {
             $name = $typeDefinition->getName()->value;
 
             $this->types[$name] ??= $this->handle($typeDefinition);
-        }
-
-        foreach ($this->lazyTypes as $name => $lazyType) {
-            $this->types[$name] ??= $lazyType();
         }
 
         return array_filter($this->types);

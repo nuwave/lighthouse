@@ -104,3 +104,7 @@ $typeRegistry->registerLazy(
     }
 );
 ```
+
+A type you register must not also be defined in the schema.
+[`php artisan lighthouse:validate-schema`](../api-reference/commands.md#validate-schema) reports such duplicates.
+Use `$typeRegistry->overwrite()` or `$typeRegistry->overwriteLazy()` to replace a schema type on purpose.
