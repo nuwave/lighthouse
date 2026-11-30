@@ -51,6 +51,31 @@ final class ValidatorTest extends TestCase
         $schemaValidator->validate();
     }
 
+    public function testRegisteredTypeAlsoDefinedInSchemaUsedByDirectiveDefault(): void
+    {
+        $this->app->make(TypeRegistry::class)
+            ->register(new LaravelEnumType(AOrB::class));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        directive @aOrB(aOrB: AOrB = C) on FIELD
+
+        type Query {
+            foo: Int
+        }
+
+        enum AOrB {
+            A
+            B
+            C
+        }
+        GRAPHQL;
+
+        $schemaValidator = $this->app->make(SchemaValidator::class);
+
+        $this->expectExceptionObject(TypeRegistry::triedToRegisterPresentType('AOrB'));
+        $schemaValidator->validate();
+    }
+
     public function testOverwrittenTypeAlsoDefinedInSchema(): void
     {
         $this->app->make(TypeRegistry::class)
