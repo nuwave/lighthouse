@@ -1,7 +1,7 @@
 # Lighthouse Contribution Guide
 
 Thank you for contributing to Lighthouse.
-Here are some tips and guidelines to make this easy for you.
+Here are some tips and guidelines to help you.
 
 ## Open a Pull Request
 
@@ -26,9 +26,9 @@ Before you release a new version, make sure to familiarize yourself with:
 
 To create a new release, follow these steps:
 1. Copy the `## Changelog` sections of the pull requests merged since the last release into [`CHANGELOG.md`](CHANGELOG.md), appending each pull request URL.
-Add missing entries if needed.
+   Add missing entries if needed.
 2. Based on those entries and the previous version, define the next version number.
-Add it to [`CHANGELOG.md`](CHANGELOG.md).
+   Add it to [`CHANGELOG.md`](CHANGELOG.md).
 3. [Draft a new release](https://github.com/nuwave/lighthouse/releases/new)
 4. Add the version number as both tag and title
 5. Add the changelog entries as the description
@@ -362,8 +362,24 @@ You can use the following two case-sensitive regexes to search for violations:
 
 ## Benchmarks
 
-We use [phpbench](https://github.com/phpbench/phpbench) for running benchmarks on performance-critical pieces of code.
+We benchmark performance critical code in the [benchmark suite](benchmarks) with [Tally](https://github.com/phpstan/tally).
+Tally counts the instructions, cycles and memory of each benchmark under a CPU simulation, so the numbers do not depend on the speed of the machine.
+The expected numbers are committed in `#[Expected]` attributes, and CI fails when a benchmark gets slower.
 
-Run the reports that are defined in `phpbench.json` via the command line:
+Tally needs a newer PHP than this library supports, so it runs in Docker with its own Composer project in `benchmarks`.
+
+Count the benchmarks:
 
     make bench
+
+Counts can differ between machines.
+When a benchmark gets faster, or slower on purpose, accept the numbers of the CI run with [gh](https://cli.github.com) and commit them.
+The run ID is in the URL of the CI run:
+
+    make bench-accept RUN=<run-id>
+
+Use `make bench-accept` instead of the accept command in the CI job summary, which assumes Tally runs outside Docker.
+
+The benchmarks count with the dependency versions locked in `benchmarks/composer.lock`, so upstream releases do not move the numbers.
+To count with current versions, run `make bench-update`, push the new lock and accept the numbers of that CI run.
+The PHP image in `benchmarks/Dockerfile` is pinned by digest and updated by hand the same way.
