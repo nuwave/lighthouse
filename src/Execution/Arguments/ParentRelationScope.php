@@ -37,7 +37,7 @@ class ParentRelationScope
     public static function applies(?Relation $relation): bool
     {
         return $relation !== null
-            // BelongsTo update and upsert attach unrelated models by design
+            // BelongsTo update and upsert associate unrelated models by design
             && ! $relation instanceof BelongsTo
             // TODO remove the config check with v7
             && config('lighthouse.nested_mutations_scope_to_parent');
