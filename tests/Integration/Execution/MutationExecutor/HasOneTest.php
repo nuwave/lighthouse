@@ -577,7 +577,9 @@ final class HasOneTest extends DBTestCase
     {
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
-        $task->post()->save(factory(Post::class)->make());
+        $post = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
 
         $otherTask = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $otherTask);
@@ -605,6 +607,7 @@ final class HasOneTest extends DBTestCase
         $otherTasksPost->refresh();
         $this->assertSame($otherTask->id, $otherTasksPost->task_id);
         $this->assertNotSame('bar', $otherTasksPost->title);
+        $this->assertNotSame('bar', $post->refresh()->title);
     }
 
     /** @dataProvider existingModelMutations */
