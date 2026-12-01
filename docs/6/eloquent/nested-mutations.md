@@ -410,7 +410,8 @@ mutation {
 }
 ```
 
-When the user already has a phone, an `upsert` with an `id` other than that phone's fails, instead of changing its ID or moving another user's phone to them.
+When the user already has a phone, an `upsert` must omit the `id` or use exactly that phone's `id`.
+To replace the phone, delete it in a separate mutation first, then `create` the new one.
 
 ## MorphOne
 

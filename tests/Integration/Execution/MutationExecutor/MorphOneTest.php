@@ -317,9 +317,48 @@ final class MorphOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has a different ID than 2. Use its ID to modify it, or delete it in a separate mutation first.');
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has a different ID than 2. To modify the Image, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
 
         $this->assertSame(1, Image::count());
+        $this->assertNotSame('foo', $image->refresh()->url);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingMorphOneWithIDOfOtherParentsChild(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $image = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->image()->save($image);
+
+        $otherTask = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $otherTask);
+        $otherTasksImage = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $otherTasksImage);
+        $otherTask->image()->save($otherTasksImage);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                image: {
+                    upsert: {
+                        id: 2
+                        url: "foo"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has a different ID than 2. To modify the Image, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+
+        $otherTasksImage->refresh();
+        $this->assertSame($otherTask->id, $otherTasksImage->imageable_id);
+        $this->assertNotSame('foo', $otherTasksImage->url);
         $this->assertNotSame('foo', $image->refresh()->url);
     }
 
