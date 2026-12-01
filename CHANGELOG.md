@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.77.1
+
+### Fixed
+
+- Fail nested HasOne and MorphOne `upsert` with an ID other than the existing related model's, instead of changing its ID or moving another parent's model to the parent https://github.com/nuwave/lighthouse/pull/2824
+
 ## v6.77.0
 
 ### Changed
