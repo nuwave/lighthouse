@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use Nuwave\Lighthouse\Execution\Arguments\UpsertModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Image;
@@ -289,6 +290,38 @@ final class MorphOneTest extends DBTestCase
                 ],
             ],
         ]);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingMorphOneWithNewID(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $image = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->image()->save($image);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                image: {
+                    upsert: {
+                        id: 2
+                        url: "foo"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(UpsertModel::cannotChangeIDOfExistingModel($image, 2));
+
+        $this->assertSame(1, Image::count());
+        $this->assertNotSame('foo', $image->refresh()->url);
     }
 
     /** @dataProvider existingModelMutations */

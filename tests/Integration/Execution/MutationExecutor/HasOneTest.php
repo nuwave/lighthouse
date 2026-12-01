@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use Nuwave\Lighthouse\Execution\Arguments\UpsertModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Post;
@@ -505,6 +506,38 @@ final class HasOneTest extends DBTestCase
 
         // Assert that the existing post was updated, not a new one created
         $this->assertSame(1, Post::count());
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingHasOneWithNewID(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                post: {
+                    upsert: {
+                        id: 2
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(UpsertModel::cannotChangeIDOfExistingModel($post, 2));
+
+        $this->assertSame(1, Post::count());
+        $this->assertNotSame('bar', $post->refresh()->title);
     }
 
     /** @dataProvider existingModelMutations */
