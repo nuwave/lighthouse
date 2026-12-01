@@ -72,12 +72,11 @@ class NestedOneToOne implements ArgResolver
         }
     }
 
-    /** @return mixed The value of the ID or null */
-    protected function upsertID(ArgumentSet $args, string $keyName): mixed
+    protected function upsertID(ArgumentSet $args, string $keyName): int|string|null
     {
         foreach (['id', $keyName] as $key) {
             $id = $args->arguments[$key]->value ?? null;
-            if ($id) {
+            if ((is_int($id) || is_string($id)) && $id) {
                 return $id;
             }
         }
