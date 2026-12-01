@@ -48,11 +48,15 @@ class NestedOneToOne implements ArgResolver
             $existingModel = $relation->first();
             if ($existingModel !== null) {
                 $id = $this->upsertID($upsertArgs, $existingModel->getKeyName());
-                if ($id !== null && (string) $id !== (string) $existingModel->getKey()) {
+                $existingKey = $existingModel->getKey();
+                if ($id !== null
+                    && (string) $id !== (string) $existingKey
+                    && ! (clone $relation)->whereKey($id)->exists()
+                ) {
                     $relatedClass = class_basename($existingModel);
                     $parentClass = class_basename($model);
 
-                    throw new Error("Cannot upsert a related model: the {$relatedClass} of this {$parentClass} has ID {$existingModel->getKey()}, not {$id}. Use its ID to modify it.");
+                    throw new Error("Cannot upsert a related model: the {$relatedClass} of this {$parentClass} has ID {$existingKey}, not {$id}. Use its ID to modify it.");
                 }
             }
 
