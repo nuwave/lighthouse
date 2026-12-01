@@ -162,6 +162,11 @@ final class ParentRelationScopeTest extends DBTestCase
         $family = $this->family($relationName);
         $unrelated = $family['unrelated'];
 
+        if ($operation === 'upsert' && in_array($relationName, ['post', 'image'], true)) {
+            // With a related model, the upsert fails before the scope check, see HasOneTest
+            $family['related']->delete();
+        }
+
         $this
             ->updateParent($family, $operation, $unrelated->getKey())
             ->assertGraphQLErrorMessage('Cannot modify a model that is not related to the given parent: 42.');
@@ -232,7 +237,7 @@ final class ParentRelationScopeTest extends DBTestCase
     {
         $family = $this->family('tasks');
         $unrelated = $family['unrelated'];
-        assert($unrelated instanceof Task);
+        $this->assertInstanceOf(Task::class, $unrelated);
         $unrelated->delete();
 
         $this
@@ -322,7 +327,7 @@ final class ParentRelationScopeTest extends DBTestCase
         $family = $this->family('roles');
         $related = $family['related'];
         $parent = $family['parent'];
-        assert($parent instanceof User);
+        $this->assertInstanceOf(User::class, $parent);
         $parent->roles()->attach($related->getKey());
 
         $this

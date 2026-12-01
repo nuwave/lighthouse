@@ -48,6 +48,23 @@ class NestedOneToOne implements ArgResolver
         }
 
         if ($args->has('upsert')) {
+            $upsertArgs = $args->arguments['upsert']->value;
+            assert($upsertArgs instanceof ArgumentSet);
+
+            $existingModel = (clone $relation)
+                ->select($relation->getRelated()->qualifyColumn('*'))
+                ->first();
+            if ($existingModel !== null) {
+                [, $regularUpsertArgs] = ArgPartitioner::nestedArgResolvers($upsertArgs, $existingModel);
+                $id = $this->upsertID($regularUpsertArgs, $existingModel->getKeyName());
+                if ($id !== null && (string) $id !== (string) $existingModel->getKey()) {
+                    $relatedClass = class_basename($existingModel);
+                    $parentClass = class_basename($model);
+
+                    throw new Error("Cannot upsert a related model: the {$relatedClass} of this {$parentClass} has a different ID than {$id}. To modify the {$relatedClass}, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.");
+                }
+            }
+
             $upsertModel = new ResolveNested(
                 new UpsertModel(
                     new SaveModel($relation),
@@ -55,7 +72,7 @@ class NestedOneToOne implements ArgResolver
                 ),
             );
 
-            $upsertModel((clone $relation)->first() ?? $relation->make(), $args->arguments['upsert']->value);
+            $upsertModel($existingModel ?? $relation->make(), $upsertArgs);
         }
 
         if ($args->has('delete')) {
@@ -65,5 +82,17 @@ class NestedOneToOne implements ArgResolver
 
             $relation->getRelated()::destroy($ids);
         }
+    }
+
+    protected function upsertID(ArgumentSet $args, string $keyName): mixed
+    {
+        foreach (['id', $keyName] as $key) {
+            $id = $args->arguments[$key]->value ?? null;
+            if ($id) {
+                return $id;
+            }
+        }
+
+        return null;
     }
 }
