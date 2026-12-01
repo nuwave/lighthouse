@@ -397,8 +397,6 @@ input UpsertPhoneInput {
 }
 ```
 
-When the user already has a phone, an `upsert` with an `id` that exists nowhere fails instead of changing the ID of that phone.
-
 We can now update the `User` and their phone in one request.
 
 ```graphql
@@ -414,6 +412,8 @@ mutation {
   }
 }
 ```
+
+When the user already has a phone, an `upsert` with a different `id` fails instead of changing or replacing that phone.
 
 ## MorphOne
 
