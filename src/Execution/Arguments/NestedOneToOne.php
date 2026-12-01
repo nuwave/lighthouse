@@ -47,7 +47,8 @@ class NestedOneToOne implements ArgResolver
 
             $existingModel = $relation->first();
             if ($existingModel !== null) {
-                $id = $this->upsertID($upsertArgs, $existingModel->getKeyName());
+                [, $regularUpsertArgs] = ArgPartitioner::nestedArgResolvers($upsertArgs, $existingModel);
+                $id = $this->upsertID($regularUpsertArgs, $existingModel->getKeyName());
                 $existingKey = $existingModel->getKey();
                 if ($id !== null
                     && (string) $id !== (string) $existingKey
@@ -72,11 +73,12 @@ class NestedOneToOne implements ArgResolver
         }
     }
 
-    protected function upsertID(ArgumentSet $args, string $keyName): int|string|null
+    /** @return mixed The value of the ID or null */
+    protected function upsertID(ArgumentSet $args, string $keyName): mixed
     {
         foreach (['id', $keyName] as $key) {
             $id = $args->arguments[$key]->value ?? null;
-            if ((is_int($id) || is_string($id)) && $id) {
+            if ($id) {
                 return $id;
             }
         }
