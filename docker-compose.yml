@@ -2,6 +2,7 @@ name: lighthouse
 
 services:
   php:
+    image: lighthouse-php
     build:
       context: .
       dockerfile: php.dockerfile

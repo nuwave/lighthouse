@@ -7,6 +7,22 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.77.1
+
+### Fixed
+
+- Fail nested HasOne and MorphOne `upsert` with an ID other than the existing related model's, instead of changing its ID or moving another parent's model to the parent https://github.com/nuwave/lighthouse/pull/2824
+
+## v6.77.0
+
+### Changed
+
+- `Subscriber::$variables` holds enum variables by their GraphQL names instead of their internal values https://github.com/nuwave/lighthouse/pull/1415
+
+### Fixed
+
+- Replay subscriptions with enum variables whose internal value differs from their name; subscribers stored before upgrading need to resubscribe https://github.com/nuwave/lighthouse/pull/1415
+
 ## v6.76.2
 
 ### Fixed

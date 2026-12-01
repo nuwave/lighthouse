@@ -4,6 +4,11 @@ namespace Nuwave\Lighthouse\Subscriptions;
 
 use GraphQL\Language\AST\DocumentNode;
 use GraphQL\Language\AST\NodeList;
+use GraphQL\Type\Definition\EnumType;
+use GraphQL\Type\Definition\InputObjectType;
+use GraphQL\Type\Definition\InputType;
+use GraphQL\Type\Definition\ListOfType;
+use GraphQL\Type\Definition\NonNull;
 use GraphQL\Utils\AST;
 use Illuminate\Container\Container;
 use Illuminate\Support\Str;
@@ -42,7 +47,7 @@ class Subscriber
     public mixed $root;
 
     /**
-     * The variables passed to the subscription query.
+     * The variables passed to the subscription query, enum values by their GraphQL names for replay.
      *
      * @var array<string, mixed>
      */
@@ -61,7 +66,7 @@ class Subscriber
     ) {
         $this->fieldName = $resolveInfo->fieldName;
         $this->channel = self::uniqueChannelName();
-        $this->variables = $resolveInfo->variableValues;
+        $this->variables = $this->replayableVariables($resolveInfo);
 
         $xSocketID = request()->header('X-Socket-ID');
         // @phpstan-ignore-next-line
@@ -126,6 +131,74 @@ class Subscriber
             : 'private';
 
         return $channelType . '-lighthouse-' . Str::random(32) . '-' . time();
+    }
+
+    /**
+     * Revert coerced enum values to their GraphQL names, so replaying the query coerces them again.
+     *
+     * @return array<string, mixed>
+     */
+    protected function replayableVariables(ResolveInfo $resolveInfo): array
+    {
+        $replayableVariables = [];
+        foreach ($resolveInfo->operation->variableDefinitions as $variableDefinition) {
+            $variableName = $variableDefinition->variable->name->value;
+            if (! array_key_exists($variableName, $resolveInfo->variableValues)) {
+                continue;
+            }
+
+            $variableType = AST::typeFromAST([$resolveInfo->schema, 'getType'], $variableDefinition->type);
+            assert($variableType instanceof InputType, 'validated before execution');
+
+            $replayableVariables[$variableName] = $this->replayableValue($resolveInfo->variableValues[$variableName], $variableType);
+        }
+
+        return $replayableVariables;
+    }
+
+    protected function replayableValue(mixed $coercedValue, InputType $type): mixed
+    {
+        if ($type instanceof NonNull) {
+            $wrappedType = $type->getWrappedType();
+            assert($wrappedType instanceof InputType, 'wrapped types of input types are input types');
+
+            return $this->replayableValue($coercedValue, $wrappedType);
+        }
+
+        if ($coercedValue === null) {
+            return null;
+        }
+
+        if ($type instanceof ListOfType) {
+            $listItemType = $type->getWrappedType();
+            assert($listItemType instanceof InputType, 'wrapped types of input types are input types');
+
+            return array_map(
+                fn (mixed $listItem): mixed => $this->replayableValue($listItem, $listItemType),
+                $coercedValue,
+            );
+        }
+
+        if ($type instanceof InputObjectType) {
+            // A custom parseValue() may reshape anything, which replays as before
+            if (isset($type->config['parseValue'])) {
+                return $coercedValue;
+            }
+
+            $replayableFields = [];
+            foreach ($coercedValue as $fieldName => $fieldValue) {
+                $fieldType = $type->getField($fieldName)->getType();
+                $replayableFields[$fieldName] = $this->replayableValue($fieldValue, $fieldType);
+            }
+
+            return $replayableFields;
+        }
+
+        if ($type instanceof EnumType) {
+            return $type->serialize($coercedValue);
+        }
+
+        return $coercedValue;
     }
 
     protected function contextSerializer(): SerializesContext
