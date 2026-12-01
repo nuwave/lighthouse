@@ -413,6 +413,9 @@ mutation {
 }
 ```
 
+When the user already has a phone, an `upsert` must omit the `id` or use exactly that phone's `id`.
+To replace the phone, delete it in a separate mutation first, then `create` the new one.
+
 ## MorphOne
 
 Works exactly like [HasOne](#hasone)
