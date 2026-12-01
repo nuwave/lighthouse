@@ -2,7 +2,6 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
-use Nuwave\Lighthouse\Execution\Arguments\UpsertModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Post;
@@ -534,10 +533,46 @@ final class HasOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage(UpsertModel::cannotChangeIDOfExistingModel($post, 2));
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has ID 1, not 2. Use its ID to modify it.');
 
         $this->assertSame(1, Post::count());
         $this->assertNotSame('bar', $post->refresh()->title);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingHasOneWithIDOfOtherParentsChild(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->post()->save(factory(Post::class)->make());
+
+        $otherTask = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $otherTask);
+        $otherTasksPost = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $otherTasksPost);
+        $otherTask->post()->save($otherTasksPost);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                post: {
+                    upsert: {
+                        id: 2
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has ID 1, not 2. Use its ID to modify it.');
+
+        $otherTasksPost->refresh();
+        $this->assertSame($otherTask->id, $otherTasksPost->task_id);
+        $this->assertNotSame('bar', $otherTasksPost->title);
     }
 
     /** @dataProvider existingModelMutations */

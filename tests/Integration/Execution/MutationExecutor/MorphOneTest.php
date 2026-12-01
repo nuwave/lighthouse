@@ -2,7 +2,6 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
-use Nuwave\Lighthouse\Execution\Arguments\UpsertModel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Image;
@@ -318,7 +317,7 @@ final class MorphOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage(UpsertModel::cannotChangeIDOfExistingModel($image, 2));
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has ID 1, not 2. Use its ID to modify it.');
 
         $this->assertSame(1, Image::count());
         $this->assertNotSame('foo', $image->refresh()->url);

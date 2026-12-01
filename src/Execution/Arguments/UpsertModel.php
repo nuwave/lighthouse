@@ -53,20 +53,11 @@ class UpsertModel implements ArgResolver, PreSaveArgumentsAware
                 $existingModel = $model->newQuery()->find($id);
                 if ($existingModel !== null) {
                     $model = $existingModel;
-                } elseif ($model->exists) {
-                    throw new Error(self::cannotChangeIDOfExistingModel($model, $id));
                 }
             }
         }
 
         return ($this->previous)($model, $args);
-    }
-
-    public static function cannotChangeIDOfExistingModel(Model $model, mixed $id): string
-    {
-        $modelClass = class_basename($model);
-
-        return "Cannot upsert a {$modelClass} with ID {$id}: the existing {$modelClass} has ID {$model->getKey()}. Use its ID to modify it, or delete it first.";
     }
 
     /**

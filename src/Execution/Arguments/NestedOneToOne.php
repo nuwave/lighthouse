@@ -42,9 +42,23 @@ class NestedOneToOne implements ArgResolver
         }
 
         if ($args->has('upsert')) {
+            $upsertArgs = $args->arguments['upsert']->value;
+            assert($upsertArgs instanceof ArgumentSet);
+
+            $existingModel = $relation->first();
+            if ($existingModel !== null) {
+                $id = $this->upsertID($upsertArgs, $existingModel->getKeyName());
+                if ($id !== null && (string) $id !== (string) $existingModel->getKey()) {
+                    $relatedClass = class_basename($existingModel);
+                    $parentClass = class_basename($model);
+
+                    throw new Error("Cannot upsert a related model: the {$relatedClass} of this {$parentClass} has ID {$existingModel->getKey()}, not {$id}. Use its ID to modify it.");
+                }
+            }
+
             $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation)));
 
-            $upsertModel($relation->first() ?? $relation->make(), $args->arguments['upsert']->value);
+            $upsertModel($existingModel ?? $relation->make(), $upsertArgs);
         }
 
         if ($args->has('delete')) {
@@ -52,5 +66,18 @@ class NestedOneToOne implements ArgResolver
                 $args->arguments['delete']->toPlain(),
             );
         }
+    }
+
+    /** @return mixed The value of the ID or null */
+    protected function upsertID(ArgumentSet $args, string $keyName): mixed
+    {
+        foreach (['id', $keyName] as $key) {
+            $id = $args->arguments[$key]->value ?? null;
+            if ($id) {
+                return $id;
+            }
+        }
+
+        return null;
     }
 }
