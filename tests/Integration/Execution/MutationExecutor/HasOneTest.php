@@ -533,7 +533,7 @@ final class HasOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has ID 1, not 2. Use its ID to modify it.');
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has ID 1, not 2. Use its ID to modify it, or delete it in a separate mutation first.');
 
         $this->assertSame(1, Post::count());
         $this->assertNotSame('bar', $post->refresh()->title);
@@ -600,7 +600,7 @@ final class HasOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has ID 1, not 2. Use its ID to modify it.');
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has ID 1, not 2. Use its ID to modify it, or delete it in a separate mutation first.');
 
         $otherTasksPost->refresh();
         $this->assertSame($otherTask->id, $otherTasksPost->task_id);

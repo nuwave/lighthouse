@@ -317,7 +317,7 @@ final class MorphOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has ID 1, not 2. Use its ID to modify it.');
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has ID 1, not 2. Use its ID to modify it, or delete it in a separate mutation first.');
 
         $this->assertSame(1, Image::count());
         $this->assertNotSame('foo', $image->refresh()->url);

@@ -56,7 +56,7 @@ class NestedOneToOne implements ArgResolver
                     $relatedClass = class_basename($existingModel);
                     $parentClass = class_basename($model);
 
-                    throw new Error("Cannot upsert a related model: the {$relatedClass} of this {$parentClass} has ID {$existingKey}, not {$id}. Use its ID to modify it.");
+                    throw new Error("Cannot upsert a related model: the {$relatedClass} of this {$parentClass} has ID {$existingKey}, not {$id}. Use its ID to modify it, or delete it in a separate mutation first.");
                 }
             }
 
