@@ -132,6 +132,27 @@ final class MorphToTest extends DBTestCase
         ]);
     }
 
+    public function testConnectNonExisting(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createImage(input: {
+                url: "foo"
+                imageable: {
+                    connect: {
+                        type: "Tests\\Utils\\Models\\Task"
+                        id: 1
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot connect non-existing Task 1.');
+
+        $this->assertSame(0, Image::count());
+    }
+
     public function testConnectsMorphToWithEnumType(): void
     {
         if (PHP_VERSION_ID < 80100) {

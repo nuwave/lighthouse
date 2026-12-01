@@ -39,6 +39,15 @@ use Nuwave\Lighthouse\Support\Utils;
  */
 class TypeRegistry
 {
+    // TODO use Type::BUILT_IN_SCALAR_NAMES once webonyx/graphql-php ^15.31 is required
+    protected const BUILT_IN_SCALAR_NAMES = [
+        Type::INT,
+        Type::FLOAT,
+        Type::STRING,
+        Type::BOOLEAN,
+        Type::ID,
+    ];
+
     /** Lazily initialized. */
     protected FieldFactory $fieldFactory;
 
@@ -61,6 +70,9 @@ class TypeRegistry
      * @var array<string, callable(): (\GraphQL\Type\Definition\Type&\GraphQL\Type\Definition\NamedType)>
      */
     protected array $lazyTypes = [];
+
+    /** @var array<string, true> */
+    protected array $registeredTypeNames = [];
 
     public function __construct(
         protected DirectiveLocator $directiveLocator,
@@ -118,12 +130,12 @@ class TypeRegistry
             return $this->types[$name];
         }
 
-        if (isset($this->documentAST->types[$name])) {
-            return $this->types[$name] = $this->handle($this->documentAST->types[$name]);
-        }
-
         if (isset($this->lazyTypes[$name])) {
             return $this->types[$name] = $this->lazyTypes[$name]();
+        }
+
+        if (isset($this->documentAST->types[$name])) {
+            return $this->types[$name] = $this->handle($this->documentAST->types[$name]);
         }
 
         $standardTypes = Type::getStandardTypes();
@@ -159,6 +171,7 @@ class TypeRegistry
         }
 
         $this->types[$name] = $type;
+        $this->registeredTypeNames[$name] = true;
 
         return $this;
     }
@@ -177,6 +190,7 @@ class TypeRegistry
         }
 
         $this->lazyTypes[$name] = $type;
+        $this->registeredTypeNames[$name] = true;
 
         return $this;
     }
@@ -190,7 +204,9 @@ class TypeRegistry
      */
     public function overwrite(Type $type): self
     {
-        $this->types[$type->name()] = $type;
+        $name = $type->name();
+        $this->types[$name] = $type;
+        unset($this->registeredTypeNames[$name]);
 
         return $this;
     }
@@ -205,11 +221,20 @@ class TypeRegistry
     public function overwriteLazy(string $name, callable $type): self
     {
         // The lazy type might have been resolved already
-        unset($this->types[$name]);
+        unset($this->types[$name], $this->registeredTypeNames[$name]);
 
         $this->lazyTypes[$name] = $type;
 
         return $this;
+    }
+
+    public function assertNoRegisteredTypeIsDefinedIn(DocumentAST $documentAST): void
+    {
+        foreach ($this->registeredTypeNames as $name => $_) {
+            if (isset($documentAST->types[$name])) {
+                throw self::triedToRegisterPresentType($name);
+            }
+        }
     }
 
     /**
@@ -219,17 +244,16 @@ class TypeRegistry
      */
     public function possibleTypes(): array
     {
-        // Make sure all the types from the AST are eagerly converted
-        // to find orphaned types, such as an object type that is only
-        // ever used through its association to an interface.
+        foreach ($this->lazyTypes as $name => $lazyType) {
+            $this->types[$name] ??= $lazyType();
+        }
+
+        // Eagerly convert all types from the AST to find orphaned types.
+        // An example is an object type that is only ever used through its interface.
         foreach ($this->documentAST->types as $typeDefinition) {
             $name = $typeDefinition->getName()->value;
 
             $this->types[$name] ??= $this->handle($typeDefinition);
-        }
-
-        foreach ($this->lazyTypes as $name => $lazyType) {
-            $this->types[$name] ??= $lazyType();
         }
 
         return array_filter($this->types);
@@ -238,15 +262,14 @@ class TypeRegistry
     /**
      * Built-in scalar types that are overridden in this schema.
      *
-     * A scalar override is a type named after a built-in scalar such as `String`,
-     * defined in the schema or registered programmatically.
+     * A scalar override is a type named after a built-in scalar such as `String`, defined in the schema or registered programmatically.
      *
      * @return array<int, \GraphQL\Type\Definition\ScalarType>
      */
     public function scalarOverrides(): array
     {
         $overrides = [];
-        foreach (Type::BUILT_IN_SCALAR_NAMES as $name) {
+        foreach (self::BUILT_IN_SCALAR_NAMES as $name) {
             if (
                 isset($this->types[$name])
                 || isset($this->documentAST->types[$name])
@@ -285,7 +308,7 @@ class TypeRegistry
      */
     public function handle(TypeDefinitionNode $definition): Type
     {
-        $typeValue = new TypeValue($definition);
+        $typeValue = new TypeValue($definition, $this->documentAST);
         $typeMiddlewareDirectives = $this->directiveLocator
             ->associatedOfType($definition, TypeMiddleware::class)
             ->all();
@@ -407,7 +430,7 @@ class TypeRegistry
     {
         return function () use ($typeDefinition): array {
             $fieldFactory = $this->fieldFactory();
-            $typeValue = new TypeValue($typeDefinition);
+            $typeValue = new TypeValue($typeDefinition, $this->documentAST);
             $fields = [];
 
             foreach ($typeDefinition->fields as $fieldDefinition) {

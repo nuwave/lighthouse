@@ -53,7 +53,7 @@ For example, `updateUser(input: { id: 2, tasks: { delete: [1] } })` deletes task
 Set `nested_mutations_scope_to_parent` to `true` in `config/lighthouse.php` to limit them to related models:
 
 - An ID that is not related to the parent causes an error, even if no model with that ID exists.
-  `upsert` is the exception: it creates a new model if no model with the given ID exists.
+  `upsert` is the exception: it creates a new model if no model with the given ID exists, unless a HasOne or MorphOne already has a related model.
 - `upsert` with `identifyingColumns` causes an error if the matching model is not related to the parent.
 
 `connect`, `sync`, `syncWithoutDetaching` and the `update` and `upsert` operations on [BelongsTo](#belongsto) relations are not limited, because their purpose is to establish new relationships.
@@ -112,6 +112,7 @@ input CreateUserInput {
 ```
 
 To create a new model and connect it to an existing model, pass the ID of the model you want to associate.
+If no model with that ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 
 ```graphql
 mutation {
@@ -297,6 +298,7 @@ input ConnectImageableInput {
 ```
 
 You can use `connect` to associate existing models.
+If no model of that type and ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 
 ```graphql
 mutation {
@@ -418,6 +420,9 @@ mutation {
   }
 }
 ```
+
+When the user already has a phone, an `upsert` must omit the `id` or use exactly that phone's `id`.
+To replace the phone, delete it in a separate mutation first, then `create` the new one.
 
 ## MorphOne
 

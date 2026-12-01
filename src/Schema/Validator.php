@@ -5,6 +5,7 @@ namespace Nuwave\Lighthouse\Schema;
 use GraphQL\Type\Schema;
 use Illuminate\Contracts\Events\Dispatcher as EventsDispatcher;
 use Nuwave\Lighthouse\Events\ValidateSchema;
+use Nuwave\Lighthouse\Schema\AST\ASTBuilder;
 use Nuwave\Lighthouse\Schema\AST\ASTCache;
 use Nuwave\Lighthouse\Schema\AST\FallbackTypeNodeConverter;
 use Nuwave\Lighthouse\Schema\Factories\DirectiveFactory;
@@ -17,6 +18,7 @@ class Validator
         protected SchemaBuilder $schemaBuilder,
         protected DirectiveLocator $directiveLocator,
         protected TypeRegistry $typeRegistry,
+        protected ASTBuilder $astBuilder,
     ) {}
 
     public function validate(): void
@@ -24,10 +26,12 @@ class Validator
         // Clear the cache so this always validates the current schema
         $this->cache->clear();
 
+        $this->typeRegistry->assertNoRegisteredTypeIsDefinedIn($this->astBuilder->documentAST());
+
         $originalSchema = $this->schemaBuilder->schema();
         $schemaConfig = $originalSchema->getConfig();
 
-        // We add schema directive definitions only here, since it is very slow
+        // We add schema directive definitions only here, since it is slow
         $directiveFactory = new DirectiveFactory(
             new FallbackTypeNodeConverter($this->typeRegistry),
         );

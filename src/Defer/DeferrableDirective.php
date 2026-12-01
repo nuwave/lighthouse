@@ -9,7 +9,6 @@ use GraphQL\Type\Definition\Directive;
 use Nuwave\Lighthouse\ClientDirectives\ClientDirective;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Schema\Directives\BaseDirective;
-use Nuwave\Lighthouse\Schema\RootType;
 use Nuwave\Lighthouse\Schema\Values\FieldValue;
 use Nuwave\Lighthouse\Support\Contracts\FieldMiddleware;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
@@ -26,8 +25,8 @@ class DeferrableDirective extends BaseDirective implements FieldMiddleware
     {
         return /** @lang GraphQL */ <<<'GRAPHQL'
 """
-Do not use this directive directly, it is automatically added to the schema
-when using the defer extension.
+Do not use this directive directly.
+Lighthouse adds it to the schema when you use the defer extension.
 """
 directive @deferrable on FIELD_DEFINITION
 GRAPHQL;
@@ -59,7 +58,7 @@ GRAPHQL;
         $defers = (new ClientDirective(self::DEFER_DIRECTIVE_NAME))->forField($resolveInfo);
 
         if ($this->anyFieldHasDefer($defers)) {
-            if ($resolveInfo->parentType->name === RootType::MUTATION) {
+            if ($resolveInfo->parentType === $resolveInfo->schema->getMutationType()) {
                 throw new Error(self::THE_DEFER_DIRECTIVE_CANNOT_BE_USED_ON_A_ROOT_MUTATION_FIELD);
             }
 

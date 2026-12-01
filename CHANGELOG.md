@@ -7,6 +7,77 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.77.1
+
+### Fixed
+
+- Fail nested HasOne and MorphOne `upsert` with an ID other than the existing related model's, instead of changing its ID or moving another parent's model to the parent https://github.com/nuwave/lighthouse/pull/2824
+
+## v6.77.0
+
+### Changed
+
+- `Subscriber::$variables` holds enum variables by their GraphQL names instead of their internal values https://github.com/nuwave/lighthouse/pull/1415
+
+### Fixed
+
+- Replay subscriptions with enum variables whose internal value differs from their name; subscribers stored before upgrading need to resubscribe https://github.com/nuwave/lighthouse/pull/1415
+
+## v6.76.2
+
+### Fixed
+
+- Fail nested BelongsTo and MorphTo `connect` when the related model does not exist or a global scope hides it https://github.com/nuwave/lighthouse/pull/2067
+
+## v6.76.1
+
+### Fixed
+
+- Detect types registered programmatically that are also defined in the schema when validating it https://github.com/nuwave/lighthouse/pull/1963
+- `TypeRegistry::overwriteLazy()` replaces types defined in the schema https://github.com/nuwave/lighthouse/pull/1963
+
+## v6.76.0
+
+### Added
+
+- Support custom root type names through the schema definition `schema { query: RootQuery }` https://github.com/nuwave/lighthouse/pull/2077
+
+### Changed
+
+- Require `DocumentAST` as the second constructor argument of `TypeValue` https://github.com/nuwave/lighthouse/pull/2077
+
+### Deprecated
+
+- Deprecate `RootType::isRootType()`, use `DocumentAST::isRootType()` https://github.com/nuwave/lighthouse/pull/2077
+
+## v6.75.0
+
+### Added
+
+- Add `@morphedByMany` directive https://github.com/nuwave/lighthouse/pull/2817
+
+## v6.74.3
+
+### Fixed
+
+- Load `@with` and `@withCount` relations onto every instance of a model that is hydrated more than once under the same path, e.g. through duplicate pivot rows https://github.com/nuwave/lighthouse/pull/2807
+
+## v6.74.2
+
+### Changed
+
+- Improve wording of directive descriptions https://github.com/nuwave/lighthouse/pull/2812
+
+### Fixed
+
+- Fix directive definitions in docs that differ from the code https://github.com/nuwave/lighthouse/pull/2812
+
+## v6.74.1
+
+### Fixed
+
+- Support all versions of `webonyx/graphql-php` ^15 again https://github.com/nuwave/lighthouse/pull/2815
+
 ## v6.74.0
 
 ### Added

@@ -80,15 +80,15 @@ class FieldValue
     {
         $parentName = $this->getParentName();
 
-        return match ($parentName) {
-            RootType::QUERY,
-            RootType::MUTATION,
-            RootType::SUBSCRIPTION => RootType::namespaces($parentName),
-            default => array_map(
-                static fn (string $typesNamespace): string => "{$typesNamespace}\\{$parentName}",
-                (array) config('lighthouse.namespaces.types'),
-            ),
-        };
+        $defaultRootTypeName = $this->parent->defaultRootTypeName();
+        if ($defaultRootTypeName !== null) {
+            return RootType::namespaces($defaultRootTypeName);
+        }
+
+        return array_map(
+            static fn (string $typesNamespace): string => "{$typesNamespace}\\{$parentName}",
+            (array) config('lighthouse.namespaces.types'),
+        );
     }
 
     /**
@@ -156,8 +156,8 @@ class FieldValue
      */
     public function finishResolver(callable $resolver): callable
     {
-        // We expect the wrapped resolvers to run in order, but nesting them causes the last
-        // applied wrapper to be run first. Thus, we reverse the wrappers before applying them.
+        // We expect the wrapped resolvers to run in order, but nesting them causes the last applied wrapper to be run first.
+        // Thus, we reverse the wrappers before applying them.
         foreach (array_reverse($this->resolverWrappers) as $wrapper) {
             $resolver = $wrapper($resolver);
         }
