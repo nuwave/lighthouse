@@ -5,6 +5,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 use GraphQL\Error\Error;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
 class NestedOneToOne implements ArgResolver
@@ -36,7 +37,12 @@ class NestedOneToOne implements ArgResolver
         }
 
         if ($args->has('update')) {
-            $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation)));
+            $updateModel = new ResolveNested(
+                new UpdateModel(
+                    new SaveModel($relation),
+                    parentRelation: $relation,
+                ),
+            );
 
             $updateModel($relation->make(), $args->arguments['update']->value);
         }
@@ -59,14 +65,20 @@ class NestedOneToOne implements ArgResolver
                 }
             }
 
-            $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation)));
+            $upsertModel = new ResolveNested(
+                new UpsertModel(
+                    new SaveModel($relation),
+                    parentRelation: $relation,
+                ),
+            );
 
             $upsertModel($existingModel ?? $relation->make(), $upsertArgs);
         }
 
         if ($args->has('delete')) {
-            $relation->getRelated()::destroy(
-                $args->arguments['delete']->toPlain(),
+            ParentRelationScope::delete(
+                $relation,
+                Arr::wrap($args->arguments['delete']->toPlain()),
             );
         }
     }
