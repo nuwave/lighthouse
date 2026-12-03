@@ -43,7 +43,6 @@ GRAPHQL;
         }
     }
 
-    /** @return SimpleModelsLoader */
     protected function modelsLoader(mixed $parent, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): ModelsLoader
     {
         return new SimpleModelsLoader(
