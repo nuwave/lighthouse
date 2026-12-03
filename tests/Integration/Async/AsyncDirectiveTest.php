@@ -45,6 +45,47 @@ final class AsyncDirectiveTest extends DBTestCase
         }
     }
 
+    public function testReplaysEnumVariablesAsProvidedByTheClient(): void
+    {
+        $replayedArgs = [];
+        $this->mockResolver(static function (mixed $root, array $args) use (&$replayedArgs): bool {
+            $replayedArgs[] = $args;
+
+            return true;
+        });
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        enum Role {
+            USER @enum(value: "ADMIN")
+            ADMIN @enum(value: "superuser")
+        }
+
+        type Mutation {
+            fooAsync(role: Role!): Boolean! @mock @async
+        }
+        GRAPHQL;
+
+        $queue = Queue::fake();
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($role: Role!) {
+            fooAsync(role: $role)
+        }
+        GRAPHQL, [
+            'role' => 'USER',
+        ])->assertGraphQLErrorFree();
+
+        $jobs = $queue->pushed(AsyncMutation::class);
+        $this->assertCount(1, $jobs);
+        foreach ($jobs as $job) {
+            // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
+            $jobCycledThroughSerialization = unserialize(serialize($job));
+            $this->assertInstanceOf(AsyncMutation::class, $jobCycledThroughSerialization);
+            Container::getInstance()->call([$jobCycledThroughSerialization, 'handle']);
+        }
+
+        $this->assertSame([['role' => 'ADMIN']], $replayedArgs);
+    }
+
     public function testDispatchesMutationOnCustomQueue(): void
     {
         $this->mockResolver(static fn (mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo) => null);
