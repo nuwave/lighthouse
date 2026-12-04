@@ -32,7 +32,7 @@ directive @belongsToMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 

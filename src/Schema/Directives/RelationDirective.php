@@ -83,10 +83,11 @@ abstract class RelationDirective extends BaseDirective implements FieldResolver
                 // Batch loading joins across both models, thus only works if they are on the same connection
                 && $this->isSameConnection($relation)
             ) {
-                $pathToField = $paginationArgs !== null && $args === []
-                    // Unlike qualifyPath() without args, do not combine paginated relations with other fields
-                    ? [...$resolveInfo->path, $this->relation(), ...$this->scopes()]
-                    : $this->qualifyPath($args, $resolveInfo);
+                $pathToField = $paginationArgs === null
+                    ? $this->qualifyPath($args, $resolveInfo)
+                    // Unlike qualifyPath() without args, always include the field.
+                    // Otherwise, a non-paginated field of the same relation would share the batch loader.
+                    : [...$resolveInfo->path, $this->relation(), ...$this->scopes()];
 
                 $relationBatchLoader = BatchLoaderRegistry::instance(
                     $pathToField,

@@ -236,4 +236,73 @@ final class MorphedByManyDirectiveTest extends DBTestCase
             ],
         ]);
     }
+
+    public function testResolveMorphedByManyAllowUnlimitedWithMultipleParents(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Post {
+            id: ID!
+        }
+
+        type Tag {
+            id: ID!
+            posts: [Post!]! @morphedByMany(type: PAGINATOR, allowUnlimited: true)
+        }
+
+        type Query {
+            tags: [Tag!]! @all
+        }
+        GRAPHQL;
+
+        $tagWithPost = factory(Tag::class)->create();
+        $this->assertInstanceOf(Tag::class, $tagWithPost);
+
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $post->tags()->attach($tagWithPost);
+
+        // Tags the task with the same ID as the post, which must not be loaded as a post
+        $tagWithoutPosts = factory(Tag::class)->create();
+        $this->assertInstanceOf(Tag::class, $tagWithoutPosts);
+        $tagWithoutPosts->tasks()->attach($post->id);
+
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            tags {
+                id
+                posts(first: null) {
+                    paginatorInfo {
+                        total
+                    }
+                    data {
+                        id
+                    }
+                }
+            }
+        }
+        GRAPHQL);
+
+        $response
+            ->assertJsonCount(3, 'data.tags')
+            ->assertJsonPath('data.tags.0.posts.paginatorInfo.total', $this->tagPosts->count())
+            ->assertJsonPath('data.tags.1.posts', [
+                'paginatorInfo' => [
+                    'total' => 1,
+                ],
+                'data' => [
+                    ['id' => (string) $post->id],
+                ],
+            ])
+            ->assertJsonPath('data.tags.2.posts', [
+                'paginatorInfo' => [
+                    'total' => 0,
+                ],
+                'data' => [],
+            ]);
+
+        $this->assertEqualsCanonicalizing(
+            $this->tagPosts->map(static fn (Post $post): string => (string) $post->id)->all(),
+            array_column($response->json('data.tags.0.posts.data'), 'id'),
+        );
+    }
 }

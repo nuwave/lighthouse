@@ -61,7 +61,7 @@ class PaginationManipulator
         bool $allowUnlimited = false,
     ): void {
         if ($allowUnlimited && $maxCount !== null) {
-            throw new DefinitionException("Can not allow unlimited results on {$parentType->name->value}.{$fieldDefinition->name->value} when the maximum count is {$maxCount}, set either `allowUnlimited: false` or `maxCount: null`.");
+            throw new DefinitionException("Can not allow unlimited results on {$parentType->name->value}.{$fieldDefinition->name->value} when the maximum count is {$maxCount}. Set either `allowUnlimited: false` or `maxCount: null`.");
         }
 
         if ($paginationType->isConnection()) {

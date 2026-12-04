@@ -130,7 +130,8 @@ class PaginationArgs
     public function applyToBuilder(QueryBuilder|ScoutBuilder|EloquentBuilder|Relation $builder): Paginator
     {
         if ($this->first === null) {
-            // Just like with @all, search engines may limit the results of Laravel\Scout\Builder
+            // Just like with @all, search engines may limit the results of Laravel\Scout\Builder.
+            // The total only counts the returned items.
             $items = $builder->get();
             $total = $items->count();
 

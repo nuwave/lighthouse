@@ -84,6 +84,75 @@ final class MorphToManyDirectiveTest extends DBTestCase
         ]);
     }
 
+    public function testResolveMorphToManyAllowUnlimitedWithMultipleParents(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Tag {
+            id: ID!
+        }
+
+        type Post {
+            id: ID!
+            tags: [Tag!]! @morphToMany(type: PAGINATOR, allowUnlimited: true)
+        }
+
+        type Query {
+            posts: [Post!]! @all
+        }
+        GRAPHQL;
+
+        $postWithTag = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $postWithTag);
+
+        $tag = factory(Tag::class)->create();
+        $this->assertInstanceOf(Tag::class, $tag);
+        $postWithTag->tags()->attach($tag);
+
+        // Tags the task with the same ID as the post, which must not be loaded for the post
+        $postWithoutTags = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $postWithoutTags);
+        $tag->tasks()->attach($postWithoutTags->id);
+
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            posts {
+                id
+                tags(first: null) {
+                    paginatorInfo {
+                        total
+                    }
+                    data {
+                        id
+                    }
+                }
+            }
+        }
+        GRAPHQL);
+
+        $response
+            ->assertJsonCount(3, 'data.posts')
+            ->assertJsonPath('data.posts.0.tags.paginatorInfo.total', $this->postTags->count())
+            ->assertJsonPath('data.posts.1.tags', [
+                'paginatorInfo' => [
+                    'total' => 1,
+                ],
+                'data' => [
+                    ['id' => (string) $tag->id],
+                ],
+            ])
+            ->assertJsonPath('data.posts.2.tags', [
+                'paginatorInfo' => [
+                    'total' => 0,
+                ],
+                'data' => [],
+            ]);
+
+        $this->assertEqualsCanonicalizing(
+            $this->postTags->map(static fn (Tag $tag): string => (string) $tag->id)->all(),
+            array_column($response->json('data.posts.0.tags.data'), 'id'),
+        );
+    }
+
     public function testResolveMorphToManyRelationshipWithRelayConnection(): void
     {
         $this->schema = /** @lang GraphQL */ <<<GRAPHQL

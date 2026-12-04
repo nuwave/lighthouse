@@ -734,7 +734,7 @@ GRAPHQL,
 
     public function testThrowsWhenAllowingUnlimitedWithMaxCount(): void
     {
-        $this->expectExceptionObject(new DefinitionException('Can not allow unlimited results on Query.users when the maximum count is 10, set either `allowUnlimited: false` or `maxCount: null`.'));
+        $this->expectExceptionObject(new DefinitionException('Can not allow unlimited results on Query.users when the maximum count is 10. Set either `allowUnlimited: false` or `maxCount: null`.'));
 
         $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
         type Query {
@@ -751,7 +751,7 @@ GRAPHQL,
     {
         config(['lighthouse.pagination.max_count' => 10]);
 
-        $this->expectExceptionObject(new DefinitionException('Can not allow unlimited results on Query.users when the maximum count is 10, set either `allowUnlimited: false` or `maxCount: null`.'));
+        $this->expectExceptionObject(new DefinitionException('Can not allow unlimited results on Query.users when the maximum count is 10. Set either `allowUnlimited: false` or `maxCount: null`.'));
 
         $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
         type Query {

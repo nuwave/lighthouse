@@ -290,7 +290,7 @@ directive @belongsToMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -1825,7 +1825,7 @@ directive @hasMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -1923,7 +1923,7 @@ directive @hasManyThrough(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -2427,7 +2427,7 @@ directive @morphedByMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -2501,7 +2501,7 @@ directive @morphMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -2647,7 +2647,7 @@ directive @morphToMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -3048,7 +3048,7 @@ directive @paginate(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -3360,8 +3360,10 @@ Clients fetch all items by passing `first: null`, or by omitting `first` if ther
 All items are returned on a single page, so `page` and `after` are ignored.
 This also works for paginated relationships, such as [@hasMany](#hasmany).
 When combined with [@search](#search), the search engine may limit the number of results.
+The pagination info then only counts the returned items.
 Functions referenced by the `resolver` argument must handle `first` being `null` or absent.
 To allow unlimited results for all paginated fields, set `pagination.allow_unlimited` in your configuration.
+Fields that set their own `maxCount` must then opt out with `allowUnlimited: false`.
 
 Unlimited results can not be combined with a maximum count.
 If you configured `pagination.max_count`, set `maxCount: null` on fields that allow unlimited results.

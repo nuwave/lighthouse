@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Pagination\PaginationArgs;
@@ -63,7 +64,7 @@ class PaginatedModelsLoader implements ModelsLoader
             $first === null
                 ? $this->groupParentsByConstraints($uniqueParents)
                 // Each parent is limited separately
-                : array_map(static fn (Model $model): array => [$model], $uniqueParents->all()),
+                : $this->eachParentSeparately($uniqueParents),
         );
 
         $relations = $parentGroups
@@ -84,7 +85,8 @@ class PaginatedModelsLoader implements ModelsLoader
                 }
 
                 // Unlimited queries combined with UNION ALL below still need a limit, otherwise MySQL ignores their ORDER BY.
-                // Keep limits and offsets of the decorated query, they only apply to the single parent of this group.
+                // Keep limits and offsets of the decorated query.
+                // They only apply to the single parent of this group.
                 $query = $relation->getBaseQuery();
                 if ($parentGroups->count() > 1 && $query->limit === null) {
                     $query->limit(PHP_INT_MAX);
@@ -119,7 +121,7 @@ class PaginatedModelsLoader implements ModelsLoader
      *
      * Builder directives may constrain the query differently for each parent.
      * Usually they do not, which allows loading the related models of all parents in a single query.
-     * Limits and offsets must apply to the related models of each parent separately, so such parents are never grouped.
+     * Parents whose query contains clauses that apply across all of its rows are never grouped, see appliesAcrossRows().
      *
      * @see \Tests\Integration\Schema\Directives\BuilderDirectiveTest::testCallsCustomBuilderMethodOnFieldWithSpecificModel
      *
@@ -133,9 +135,9 @@ class PaginatedModelsLoader implements ModelsLoader
             $anyParent = $parents->first();
             assert($anyParent instanceof Model);
 
-            if (! $this->hasLimitOrOffset($this->decoratedQuery($parents, $anyParent))) {
-                return [array_values($parents->all())];
-            }
+            return $this->appliesAcrossRows($this->decoratedQuery($parents, $anyParent))
+                ? $this->eachParentSeparately($parents)
+                : [array_values($parents->all())];
         }
 
         /** @var array<list<\Illuminate\Database\Eloquent\Model>> $groups */
@@ -144,7 +146,7 @@ class PaginatedModelsLoader implements ModelsLoader
         foreach ($parents as $model) {
             $query = $this->decoratedQuery($parents, $model);
 
-            if ($this->hasLimitOrOffset($query)) {
+            if ($this->appliesAcrossRows($query)) {
                 $groups[] = [$model];
 
                 continue;
@@ -160,6 +162,19 @@ class PaginatedModelsLoader implements ModelsLoader
     }
 
     /**
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents
+     *
+     * @return list<list<\Illuminate\Database\Eloquent\Model>>
+     */
+    protected function eachParentSeparately(EloquentCollection $parents): array
+    {
+        return array_map(
+            static fn (Model $model): array => [$model],
+            array_values($parents->all()),
+        );
+    }
+
+    /**
      * Apply the builder decorations for the given parent to a fresh relation query.
      *
      * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $parents
@@ -172,10 +187,40 @@ class PaginatedModelsLoader implements ModelsLoader
         return $relation->getQuery()->toBase();
     }
 
-    protected function hasLimitOrOffset(QueryBuilder $query): bool
+    /**
+     * Does the query contain clauses that apply across all of its rows?
+     *
+     * Combining the related models of multiple parents in such a query changes the result for each parent.
+     * For example, GROUP BY may aggregate the related models of different parents into a single row.
+     * Raw expressions are treated as such clauses, even though subqueries such as withCount() would be safe to combine.
+     */
+    protected function appliesAcrossRows(QueryBuilder $query): bool
     {
-        return $query->limit !== null
-            || $query->offset !== null;
+        if ($query->limit !== null
+            || $query->offset !== null
+            || $query->groups !== null
+            || $query->havings !== null
+            // DISTINCT ON in PostgreSQL
+            || is_array($query->distinct)
+        ) {
+            return true;
+        }
+
+        // Raw expressions may contain aggregate or window functions
+        foreach (Arr::wrap($query->columns) as $column) {
+            if (! is_string($column)) {
+                return true;
+            }
+        }
+
+        foreach (Arr::wrap($query->orders) as $order) {
+            // Raw orders have no column
+            if (! is_string($order['column'] ?? null)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

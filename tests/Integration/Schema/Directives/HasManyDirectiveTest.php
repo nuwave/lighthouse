@@ -757,18 +757,18 @@ final class HasManyDirectiveTest extends DBTestCase
                                     'lastPage' => 1,
                                     'total' => 0,
                                 ],
-                                'data' => [],
                             ],
                         ],
                     ],
                 ],
             ])
-            ->assertJsonCount(3, 'data.users.0.tasks.data');
+            ->assertJsonCount(3, 'data.users.0.tasks.data')
+            ->assertJsonCount(0, 'data.users.1.tasks.data');
     }
 
     /** @dataProvider orderedTasksDirectives */
     #[DataProvider('orderedTasksDirectives')]
-    public function testQueryHasManyPaginatorAllowUnlimitedKeepsOrderOfMultipleParents(string $tasksDirectives): void
+    public function testQueryHasManyPaginatorAllowUnlimitedKeepsOrderOfMultipleParents(string $tasksDirectives, int $expectedUnions): void
     {
         $users = factory(User::class, 2)->create();
 
@@ -804,6 +804,11 @@ final class HasManyDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
             {
@@ -821,18 +826,22 @@ final class HasManyDirectiveTest extends DBTestCase
                     'users' => $expectedUsers,
                 ],
             ]);
+
+        $this->assertSame($expectedUnions, substr_count(implode("\n", $queries), 'union all'));
     }
 
-    /** @return iterable<string, array{string}> */
+    /** @return iterable<string, array{string, int}> */
     public static function orderedTasksDirectives(): iterable
     {
         yield 'single query for all parents' => [
             '@hasMany(type: PAGINATOR, allowUnlimited: true) @orderBy(column: "id", direction: DESC)',
+            0,
         ];
 
         $constrainToParent = self::qualifyTestResolver('constrainToParent');
         yield 'query per parent' => [
             "@hasMany(type: PAGINATOR, allowUnlimited: true) @orderBy(column: \"id\", direction: DESC) @builder(method: \"{$constrainToParent}\")",
+            1,
         ];
     }
 
@@ -844,6 +853,90 @@ final class HasManyDirectiveTest extends DBTestCase
     public static function constrainToParent(EloquentBuilder $builder, mixed $value, User $user): EloquentBuilder
     {
         return $builder->where('user_id', $user->id);
+    }
+
+    public function testQueryHasManyPaginatorAllowUnlimitedCombinesParentsWithEqualConstraints(): void
+    {
+        $users = factory(User::class, 4)->create();
+
+        $expectedUsers = [];
+        foreach ($users as $user) {
+            $this->assertInstanceOf(User::class, $user);
+
+            $easyTask = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $easyTask);
+            $easyTask->difficulty = 1;
+            $user->tasks()->save($easyTask);
+
+            $hardTask = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $hardTask);
+            $hardTask->difficulty = 9;
+            $user->tasks()->save($hardTask);
+
+            $expectedTasks = [['id' => $hardTask->id]];
+            if ($user->id % 2 === 0) {
+                $expectedTasks[] = ['id' => $easyTask->id];
+            }
+
+            $expectedUsers[] = [
+                'tasks' => [
+                    'data' => $expectedTasks,
+                ],
+            ];
+        }
+
+        $hardTasksOfOddUsers = $this->qualifyTestResolver('hardTasksOfOddUsers');
+        $this->schema = /** @lang GraphQL */ <<<GRAPHQL
+        type User {
+            tasks: [Task!]! @hasMany(type: PAGINATOR, allowUnlimited: true) @orderBy(column: "id", direction: DESC) @builder(method: "{$hardTasksOfOddUsers}")
+        }
+
+        type Task {
+            id: Int!
+        }
+
+        type Query {
+            users: [User!]! @all
+        }
+        GRAPHQL;
+
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this
+            ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            {
+                users {
+                    tasks {
+                        data {
+                            id
+                        }
+                    }
+                }
+            }
+            GRAPHQL)
+            ->assertExactJson([
+                'data' => [
+                    'users' => $expectedUsers,
+                ],
+            ]);
+
+        // One subquery for the odd users, one for the even users
+        $this->assertSame(1, substr_count(implode("\n", $queries), 'union all'));
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function hardTasksOfOddUsers(EloquentBuilder $builder, mixed $value, User $user): EloquentBuilder
+    {
+        return $user->id % 2 === 1
+            ? $builder->where('difficulty', '>', 5)
+            : $builder;
     }
 
     /** @dataProvider tasksFieldBuilderDirectives */
@@ -1046,6 +1139,189 @@ final class HasManyDirectiveTest extends DBTestCase
         return $builder->orderBy('id')->limit(1)->offset(1);
     }
 
+    /** @dataProvider aggregatingTasksBuilders */
+    #[DataProvider('aggregatingTasksBuilders')]
+    public function testQueryHasManyPaginatorAllowUnlimitedAppliesAggregationToEachParent(string $method): void
+    {
+        // Disables ONLY_FULL_GROUP_BY, which rejects selecting all columns of tasks along with GROUP BY, HAVING or aggregate functions
+        config(['database.connections.' . self::DEFAULT_CONNECTION . '.strict' => false]);
+        DB::purge(self::DEFAULT_CONNECTION);
+
+        $users = factory(User::class, 2)->create();
+
+        $expectedUsers = [];
+        foreach ($users as $user) {
+            $this->assertInstanceOf(User::class, $user);
+
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            // Equal for every parent, so a combined query would group the tasks of all parents together
+            $task->difficulty = 1;
+            $user->tasks()->save($task);
+
+            $expectedUsers[] = [
+                'tasks' => [
+                    'data' => [
+                        ['id' => $task->id],
+                    ],
+                ],
+            ];
+        }
+
+        $aggregatingTasks = $this->qualifyTestResolver($method);
+        $this->schema = /** @lang GraphQL */ <<<GRAPHQL
+        type User {
+            tasks: [Task!]! @hasMany(type: PAGINATOR, allowUnlimited: true) @builder(method: "{$aggregatingTasks}")
+        }
+
+        type Task {
+            id: Int!
+        }
+
+        type Query {
+            users: [User!]! @all
+        }
+        GRAPHQL;
+
+        $this
+            ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            {
+                users {
+                    tasks {
+                        data {
+                            id
+                        }
+                    }
+                }
+            }
+            GRAPHQL)
+            ->assertExactJson([
+                'data' => [
+                    'users' => $expectedUsers,
+                ],
+            ]);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function aggregatingTasksBuilders(): iterable
+    {
+        yield 'GROUP BY' => ['groupedByDifficulty'];
+        yield 'HAVING' => ['havingAnyTasks'];
+        yield 'aggregate in SELECT' => ['latestTask'];
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function groupedByDifficulty(EloquentBuilder $builder): EloquentBuilder
+    {
+        return $builder->groupBy('difficulty');
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function havingAnyTasks(EloquentBuilder $builder): EloquentBuilder
+    {
+        return $builder->havingRaw('COUNT(*) > 0');
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function latestTask(EloquentBuilder $builder): EloquentBuilder
+    {
+        return $builder->selectRaw('MAX(id) AS id, MAX(user_id) AS user_id');
+    }
+
+    /** @dataProvider tasksBuildersQueriedForEachParent */
+    #[DataProvider('tasksBuildersQueriedForEachParent')]
+    public function testQueryHasManyPaginatorAllowUnlimitedQueriesEachParentSeparately(string $method): void
+    {
+        $users = factory(User::class, 3)->create();
+        foreach ($users as $user) {
+            $this->assertInstanceOf(User::class, $user);
+
+            $tasks = factory(Task::class, 2)->make();
+            $user->tasks()->saveMany($tasks);
+        }
+
+        $tasksBuilder = $this->qualifyTestResolver($method);
+        $this->schema = /** @lang GraphQL */ <<<GRAPHQL
+        type User {
+            tasks: [Task!]! @hasMany(type: PAGINATOR, allowUnlimited: true) @builder(method: "{$tasksBuilder}")
+        }
+
+        type Task {
+            id: Int!
+        }
+
+        type Query {
+            users: [User!]! @all
+        }
+        GRAPHQL;
+
+        $queries = [];
+        DB::listen(static function (QueryExecuted $query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this
+            ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            {
+                users {
+                    tasks {
+                        data {
+                            id
+                        }
+                    }
+                }
+            }
+            GRAPHQL)
+            ->assertJsonCount(2, 'data.users.0.tasks.data')
+            ->assertJsonCount(2, 'data.users.1.tasks.data')
+            ->assertJsonCount(2, 'data.users.2.tasks.data');
+
+        // One subquery per user
+        $this->assertSame(2, substr_count(implode("\n", $queries), 'union all'));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function tasksBuildersQueriedForEachParent(): iterable
+    {
+        yield 'raw ORDER BY' => ['newestFirst'];
+        yield 'DISTINCT ON' => ['distinctOnDifficulty'];
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function newestFirst(EloquentBuilder $builder): EloquentBuilder
+    {
+        return $builder->orderByRaw('id DESC');
+    }
+
+    /**
+     * Only PostgreSQL supports DISTINCT ON.
+     * Other databases ignore the column.
+     *
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function distinctOnDifficulty(EloquentBuilder $builder): EloquentBuilder
+    {
+        return $builder->distinct('difficulty');
+    }
+
     public function testQueryHasManyPaginatorAllowUnlimitedFromConfig(): void
     {
         config(['lighthouse.pagination.allow_unlimited' => true]);
@@ -1087,7 +1363,7 @@ final class HasManyDirectiveTest extends DBTestCase
 
     public function testThrowsWhenAllowingUnlimitedWithMaxCount(): void
     {
-        $this->expectExceptionObject(new DefinitionException('Can not allow unlimited results on User.tasks when the maximum count is 3, set either `allowUnlimited: false` or `maxCount: null`.'));
+        $this->expectExceptionObject(new DefinitionException('Can not allow unlimited results on User.tasks when the maximum count is 3. Set either `allowUnlimited: false` or `maxCount: null`.'));
 
         $this->buildSchemaWithPlaceholderQuery(/** @lang GraphQL */ <<<'GRAPHQL'
         type User {
