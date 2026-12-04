@@ -22,10 +22,3 @@ composer.phar
 composer.lock
 !benchmarks/composer.lock
 vendor
-
-# lnai-generated
-.ai/.lnai-manifest.json
-.claude/CLAUDE.md
-.claude/settings.json
-/AGENTS.md
-# end lnai-generated

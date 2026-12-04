@@ -55,7 +55,7 @@ final class ComplexityDirectiveTest extends TestCase
 
     public function testKnowsPagination(): void
     {
-        $max = 1;
+        $max = 20;
         $this->setMaxQueryComplexity($max);
 
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
