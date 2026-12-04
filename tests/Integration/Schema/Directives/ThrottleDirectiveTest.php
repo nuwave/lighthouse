@@ -126,6 +126,86 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
     }
 
+    public function testNamedLimiterProvidesRetryAfter(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @throttle(name: "test")
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $rateLimiter = $this->app->make(RateLimiter::class);
+        $rateLimiter->for(
+            'test',
+            static fn (): Limit => Limit::perMinute(1),
+        );
+
+        $knownDate = Carbon::createStrict(2020, 1, 1, 1); // arbitrary known date
+        $this->travelTo($knownDate);
+
+        $this->graphQL($query)->assertJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $this->travel(20)->seconds();
+
+        $this->graphQL($query)->assertJson([
+            'errors' => [
+                [
+                    'message' => (new RateLimitException('Query.foo'))->getMessage(),
+                    'extensions' => [
+                        RateLimitException::RETRY_AFTER => 40,
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    public function testInlineLimiterProvidesRetryAfter(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @throttle(maxAttempts: 1, decayMinutes: 0.5)
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $knownDate = Carbon::createStrict(2020, 1, 1, 1); // arbitrary known date
+        $this->travelTo($knownDate);
+
+        $this->graphQL($query)->assertJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $this->travel(10)->seconds();
+
+        $this->graphQL($query)->assertJson([
+            'errors' => [
+                [
+                    'message' => (new RateLimitException('Query.foo'))->getMessage(),
+                    'extensions' => [
+                        RateLimitException::RETRY_AFTER => 20,
+                    ],
+                ],
+            ],
+        ]);
+    }
+
     public function testInlineLimiter(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
