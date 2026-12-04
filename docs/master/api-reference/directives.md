@@ -4362,6 +4362,10 @@ Make sure it has exactly two required fields to ensure the query is valid.
 
 The documentation for this directive is found in [`Complex Where Conditions`](../eloquent/complex-where-conditions.md#whereconditions).
 
+## @whereDoesntHaveConditions
+
+The documentation for this directive is found in [`Complex Where Conditions`](../eloquent/complex-where-conditions.md#wheredoesnthaveconditions).
+
 ## @whereHasConditions
 
 The documentation for this directive is found in [`Complex Where Conditions`](../eloquent/complex-where-conditions.md#wherehasconditions).
