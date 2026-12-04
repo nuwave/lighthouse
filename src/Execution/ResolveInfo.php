@@ -32,6 +32,16 @@ class ResolveInfo extends BaseResolveInfo
             operation: $baseResolveInfo->operation,
             variableValues: $baseResolveInfo->variableValues,
         );
+
+        // TODO pass to the parent constructor once webonyx/graphql-php ^15.12 is required
+        if (isset($baseResolveInfo->unaliasedPath)) {
+            $this->unaliasedPath = $baseResolveInfo->unaliasedPath; // @phpstan-ignore property.notFound (backward compatibility with webonyx/graphql-php < 15.12)
+        }
+
+        // TODO pass to the parent constructor once webonyx/graphql-php ^15.43 is required
+        if (isset($baseResolveInfo->rawVariableValues)) {
+            $this->rawVariableValues = $baseResolveInfo->rawVariableValues; // @phpstan-ignore property.notFound (backward compatibility with webonyx/graphql-php < 15.43)
+        }
     }
 
     /**
