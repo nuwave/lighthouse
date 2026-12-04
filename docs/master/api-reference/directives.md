@@ -3829,6 +3829,22 @@ Limiters that return `response` are not supported.
 Hashes are different from the ones of Laravel.
 So one can't use one named limiter to limit both Laravel route and GraphQL field.
 
+When a client exceeds the rate limit, the field resolves to an error.
+Its extensions contain `retryAfter`, the number of seconds until the client can access the field again:
+
+```json
+{
+  "errors": [
+    {
+      "message": "Rate limit for Query.foo exceeded. Try again later.",
+      "extensions": {
+        "retryAfter": 42
+      }
+    }
+  ]
+}
+```
+
 ## @trashed
 
 ```graphql
