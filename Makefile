@@ -6,7 +6,7 @@ help: ## Displays this list of targets with descriptions
 	@grep --extended-regexp '^\.?[a-zA-Z0-9_-]+:.*?## .*$$' $(firstword $(MAKEFILE_LIST)) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[32m%-30s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: setup
-setup: build vendor docs/node_modules ai-sync ## Prepare the local environment
+setup: build vendor docs/node_modules ## Prepare the local environment
 
 .PHONY: build
 build: ## Build the local Docker containers
@@ -92,11 +92,6 @@ docs: ## Render the docs in a development server
 
 docs/node_modules: docs/package.json docs/yarn.lock ## Install yarn dependencies
 	docker compose run --rm node-docs yarn
-
-.PHONY: ai-sync
-ai-sync: ## Generate local agent configuration from .ai
-	# https://github.com/KrystianJonca/lnai/releases
-	docker compose run --rm node-tools npx --yes lnai@0.6.92 sync
 
 .PHONY: proto/update-reports
 proto/update-reports:
