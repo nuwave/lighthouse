@@ -32,7 +32,7 @@ directive @morphMany(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -42,6 +42,13 @@ directive @morphMany(
   Setting this to `null` means the count is unrestricted.
   """
   maxCount: Int
+
+  """
+  Allow clients to fetch all items at once by passing `first: null`.
+  Overrules the `pagination.allow_unlimited` setting from `lighthouse.php`.
+  Requires `maxCount` to be `null`.
+  """
+  allowUnlimited: Boolean
 
   """
   Name a custom object type to use for the edges instead of the generated one.

@@ -82,6 +82,35 @@ final class ComplexityDirectiveTest extends TestCase
         GRAPHQL)->assertGraphQLErrorMessage(QueryComplexity::maxQueryComplexityErrorMessage($max, $expectedCount));
     }
 
+    public function testCountsUnlimitedPaginationAsSingleItem(): void
+    {
+        $max = 1;
+        $this->setMaxQueryComplexity($max);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            posts: [Post!]! @paginate(allowUnlimited: true, defaultCount: 10)
+        }
+
+        type Post {
+            title: String
+        }
+        GRAPHQL;
+
+        // 1 + (2 for data & title * 1 item, because the number of items is unknown)
+        $expectedCount = 3;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            posts(first: null) {
+                data {
+                    title
+                }
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(QueryComplexity::maxQueryComplexityErrorMessage($max, $expectedCount));
+    }
+
     public function testIgnoresFirstArgumentUnrelatedToPagination(): void
     {
         $max = 1;

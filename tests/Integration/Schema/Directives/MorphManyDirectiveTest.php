@@ -202,6 +202,98 @@ final class MorphManyDirectiveTest extends DBTestCase
             ->assertJsonCount($this->postImages->count(), 'data.post.imagesSimplePaginated.data');
     }
 
+    public function testQueryMorphManyPaginatorAllowUnlimitedWithMultipleParents(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Post {
+            id: ID!
+            images: [Image!]! @morphMany(type: PAGINATOR, allowUnlimited: true)
+        }
+
+        type Image {
+            id: ID!
+        }
+
+        type Query {
+            posts: [Post!]! @all
+        }
+        GRAPHQL;
+
+        $postWithImage = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $postWithImage);
+        $postWithImage->user()->associate($this->user);
+        $postWithImage->save();
+
+        $image = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $image);
+        $image->imageable()->associate($postWithImage);
+        $image->save();
+
+        $postWithoutImages = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $postWithoutImages);
+        $postWithoutImages->user()->associate($this->user);
+        $postWithoutImages->save();
+
+        // The images of the task must not be loaded for the post with the same ID
+        $this->assertSame($this->task->id, $this->post->id);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            posts {
+                id
+                images(first: null) {
+                    paginatorInfo {
+                        total
+                    }
+                    data {
+                        id
+                    }
+                }
+            }
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'posts' => [
+                    [
+                        'id' => (string) $this->post->id,
+                        'images' => [
+                            'paginatorInfo' => [
+                                'total' => $this->postImages->count(),
+                            ],
+                            'data' => $this->postImages
+                                ->map(static fn (Image $image): array => [
+                                    'id' => (string) $image->id,
+                                ])
+                                ->all(),
+                        ],
+                    ],
+                    [
+                        'id' => (string) $postWithImage->id,
+                        'images' => [
+                            'paginatorInfo' => [
+                                'total' => 1,
+                            ],
+                            'data' => [
+                                [
+                                    'id' => (string) $image->id,
+                                ],
+                            ],
+                        ],
+                    ],
+                    [
+                        'id' => (string) $postWithoutImages->id,
+                        'images' => [
+                            'paginatorInfo' => [
+                                'total' => 0,
+                            ],
+                            'data' => [],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+    }
+
     public function testPaginatorTypeIsLimitedByMaxCountFromDirective(): void
     {
         config(['lighthouse.pagination.max_count' => 1]);

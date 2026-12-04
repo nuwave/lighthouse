@@ -66,7 +66,7 @@ directive @paginate(
   """
   Allow clients to query paginated lists without specifying the amount of items.
   Overrules the `pagination.default_count` setting from `lighthouse.php`.
-  Setting this to `null` means clients have to explicitly ask for the count.
+  Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
   """
   defaultCount: Int
 
@@ -76,6 +76,13 @@ directive @paginate(
   Setting this to `null` means the count is unrestricted.
   """
   maxCount: Int
+
+  """
+  Allow clients to fetch all items at once by passing `first: null`.
+  Overrules the `pagination.allow_unlimited` setting from `lighthouse.php`.
+  Requires `maxCount` to be `null`.
+  """
+  allowUnlimited: Boolean
 
   """
   Reference a function to customize the complexity score calculation.
@@ -132,6 +139,7 @@ GRAPHQL;
             $parentType,
             $this->defaultCount(),
             $this->paginateMaxCount(),
+            allowUnlimited: $this->allowUnlimited(),
         );
     }
 
@@ -196,6 +204,13 @@ GRAPHQL;
     protected function paginateMaxCount(): ?int
     {
         return $this->directiveArgValue('maxCount', config('lighthouse.pagination.max_count'));
+    }
+
+    protected function allowUnlimited(): bool
+    {
+        return $this->directiveArgValue('allowUnlimited')
+            ?? config('lighthouse.pagination.allow_unlimited')
+            ?? false;
     }
 
     public function complexityResolver(FieldValue $fieldValue): callable
