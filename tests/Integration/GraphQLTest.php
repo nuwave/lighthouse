@@ -2,6 +2,9 @@
 
 namespace Tests\Integration;
 
+use GraphQL\Validator\Rules\DisableIntrospection;
+use Nuwave\Lighthouse\Support\Contracts\ProvidesCacheableValidationRules;
+use Nuwave\Lighthouse\Support\Contracts\ProvidesValidationRules;
 use Tests\TestCase;
 use Tests\Utils\Queries\Bar;
 use Tests\Utils\Queries\Foo;
@@ -105,5 +108,32 @@ final class GraphQLTest extends TestCase
                     ],
                 ],
             ]);
+    }
+
+    public function testRunsCacheableValidationRulesOfCustomProvider(): void
+    {
+        $this->app->bind(ProvidesValidationRules::class, static fn (): ProvidesCacheableValidationRules => new class implements ProvidesCacheableValidationRules {
+            public function cacheableValidationRules(): array
+            {
+                return [
+                    DisableIntrospection::class => new DisableIntrospection(DisableIntrospection::ENABLED),
+                ];
+            }
+
+            public function validationRules(): array
+            {
+                return [];
+            }
+        });
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            __schema {
+                queryType {
+                    name
+                }
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(DisableIntrospection::introspectionDisabledMessage());
     }
 }

@@ -4,8 +4,12 @@ namespace Tests\Unit\Deprecation;
 
 use GraphQL\Type\Definition\Directive;
 use GraphQL\Validator\DocumentValidator;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
+use Illuminate\Contracts\Container\Container;
 use Nuwave\Lighthouse\Deprecation\DeprecatedUsage;
 use Nuwave\Lighthouse\Deprecation\DetectDeprecatedUsage;
+use Nuwave\Lighthouse\Execution\CacheableValidationRulesProvider;
+use Nuwave\Lighthouse\Support\Contracts\ProvidesValidationRules;
 use Tests\TestCase;
 use Tests\Utils\Queries\Foo;
 
@@ -51,6 +55,55 @@ final class DeprecationTest extends TestCase
         $deprecatedUsage = $this->deprecations['Query.foo'];
         $this->assertSame(1, $deprecatedUsage->count);
         $this->assertSame(Directive::DEFAULT_DEPRECATION_REASON, $deprecatedUsage->reason);
+    }
+
+    public function testDetectsDeprecatedFieldsWhenValidationIsCached(): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', false);
+        $config->set('lighthouse.validation_cache.enable', true);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @deprecated
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $this->graphQL($query)->assertGraphQLErrorFree();
+        $this->deprecations = [];
+        $this->graphQL($query)->assertGraphQLErrorFree();
+
+        $this->assertArrayHasKey('Query.foo', $this->deprecations);
+    }
+
+    public function testDetectsDeprecatedFieldsWithProviderEnablingAllValidationRules(): void
+    {
+        $this->app->bind(ProvidesValidationRules::class, static fn (Container $app): CacheableValidationRulesProvider => new class($app->make(ConfigRepository::class)) extends CacheableValidationRulesProvider {
+            public function validationRules(): ?array
+            {
+                return null;
+            }
+        });
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @deprecated
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertArrayHasKey('Query.foo', $this->deprecations);
     }
 
     public function testDetectsDeprecatedFieldWithReason(): void
