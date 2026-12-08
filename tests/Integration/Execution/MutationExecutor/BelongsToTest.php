@@ -9,6 +9,7 @@ use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
 use Nuwave\Lighthouse\Execution\TransactionalMutations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\AlternateConnection;
 use Tests\Utils\Models\Color;
 use Tests\Utils\Models\Comment;
 use Tests\Utils\Models\Post;
@@ -388,6 +389,57 @@ final class BelongsToTest extends DBTestCase
 
         $task->refresh();
         $this->assertSame(1, $task->user_id);
+    }
+
+    public function testConnectChecksRightAwayForRelatedOnAnotherConnection(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updateAlternateConnections(inputs: [UpdateAlternateConnectionInput!]!): [AlternateConnection!]! @updateMany
+        }
+
+        type AlternateConnection {
+            id: ID!
+        }
+
+        input UpdateAlternateConnectionInput {
+            id: ID!
+            user: UpdateUserBelongsTo
+        }
+
+        input UpdateUserBelongsTo {
+            connect: ID
+            delete: Boolean
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $connecting = factory(AlternateConnection::class)->create();
+        $this->assertInstanceOf(AlternateConnection::class, $connecting);
+
+        $deleting = factory(AlternateConnection::class)->make();
+        $this->assertInstanceOf(AlternateConnection::class, $deleting);
+        $deleting->user()->associate($user);
+        $deleting->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($connectingID: ID!, $deletingID: ID!, $userID: ID!) {
+            updateAlternateConnections(inputs: [
+                { id: $connectingID, user: { connect: $userID } }
+                { id: $deletingID, user: { delete: true } }
+            ]) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'connectingID' => $connecting->id,
+            'deletingID' => $deleting->id,
+            'userID' => $user->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(0, User::count());
     }
 
     public function testConnectCreatedLaterInTheSameMutation(): void

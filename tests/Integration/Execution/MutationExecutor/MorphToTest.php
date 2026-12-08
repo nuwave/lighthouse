@@ -8,6 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Enums\ImageableType;
 use Tests\Utils\Models\Activity;
+use Tests\Utils\Models\AlternateConnection;
 use Tests\Utils\Models\Image;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Task;
@@ -93,6 +94,67 @@ final class MorphToTest extends DBTestCase
         delete: Boolean
     }
     GRAPHQL . self::PLACEHOLDER_QUERY;
+
+    public function testSkipsDeferredCheckWhenTargetMovedToAnotherConnection(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updateImages(inputs: [UpdateImageInput!]!): [Image!]! @updateMany
+        }
+
+        type Image {
+            id: ID!
+        }
+
+        input UpdateImageInput {
+            id: ID!
+            imageable: UpdateImageableOperations
+        }
+
+        input UpdateImageableOperations {
+            connect: ConnectImageableInput
+            delete: Boolean
+        }
+
+        input ConnectImageableInput {
+            type: String!
+            id: ID!
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $alternateConnection = factory(AlternateConnection::class)->create();
+        $this->assertInstanceOf(AlternateConnection::class, $alternateConnection);
+
+        $connecting = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $connecting);
+
+        $deleting = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $deleting);
+        $deleting->imageable()->associate($alternateConnection);
+        $deleting->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($connectingID: ID!, $deletingID: ID!, $taskID: ID!, $alternateConnectionID: ID!) {
+            updateImages(inputs: [
+                { id: $connectingID, imageable: { connect: { type: "Tests\\Utils\\Models\\Task", id: $taskID } } }
+                { id: $connectingID, imageable: { connect: { type: "Tests\\Utils\\Models\\AlternateConnection", id: $alternateConnectionID } } }
+                { id: $deletingID, imageable: { delete: true } }
+            ]) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'connectingID' => $connecting->id,
+            'deletingID' => $deleting->id,
+            'taskID' => $task->id,
+            'alternateConnectionID' => $alternateConnection->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(0, AlternateConnection::count());
+    }
 
     public function testConnectsMorphTo(): void
     {
