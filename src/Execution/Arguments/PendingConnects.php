@@ -15,6 +15,9 @@ use Nuwave\Lighthouse\Support\Utils;
  */
 class PendingConnects
 {
+    /** Stays below the bound parameter limit of SQL Server, which is 2100. */
+    protected const MAX_BOUND_KEYS = 1000;
+
     protected ?ConnectionInterface $connection = null;
 
     /** @var array<string, \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>> */
@@ -86,11 +89,13 @@ class PendingConnects
         $children = $this->pendingChildren();
         $targets = $this->targets($children);
         foreach ($targets as ['related' => $related, 'qualifiedKey' => $qualifiedKey, 'ids' => $ids]) {
-            $this->assertExist(
-                related: $related,
-                qualifiedKey: $qualifiedKey,
-                ids: $ids,
-            );
+            foreach (array_chunk(array_unique($ids), static::MAX_BOUND_KEYS) as $idsChunk) {
+                $this->assertExist(
+                    related: $related,
+                    qualifiedKey: $qualifiedKey,
+                    ids: $idsChunk,
+                );
+            }
         }
     }
 
@@ -139,14 +144,16 @@ class PendingConnects
     {
         $targets = [];
         foreach ($children as ['relation' => $relation, 'childKeys' => $childKeys]) {
-            foreach ($this->storedTargets($relation, $childKeys) as [$related, $qualifiedKey, $id]) {
-                $group = $related::class . "|{$qualifiedKey}";
-                $targets[$group] ??= [
-                    'related' => $related,
-                    'qualifiedKey' => $qualifiedKey,
-                    'ids' => [],
-                ];
-                $targets[$group]['ids'][] = $id;
+            foreach (array_chunk($childKeys, static::MAX_BOUND_KEYS) as $childKeysChunk) {
+                foreach ($this->storedTargets($relation, $childKeysChunk) as [$related, $qualifiedKey, $id]) {
+                    $group = $related::class . "|{$qualifiedKey}";
+                    $targets[$group] ??= [
+                        'related' => $related,
+                        'qualifiedKey' => $qualifiedKey,
+                        'ids' => [],
+                    ];
+                    $targets[$group]['ids'][] = $id;
+                }
             }
         }
 
@@ -211,7 +218,7 @@ class PendingConnects
     {
         $existingIDs = $related->newQuery()
             ->useWritePdo()
-            ->whereIn($qualifiedKey, array_unique($ids))
+            ->whereIn($qualifiedKey, $ids)
             ->toBase()
             ->select($qualifiedKey)
             ->pluck($qualifiedKey)
