@@ -57,6 +57,9 @@ class GraphQL
      */
     protected $errorsHandler;
 
+    /** Identifies the installed libraries once per process, since their rules change between releases. */
+    protected ?string $installedVersions = null;
+
     public function __construct(
         protected SchemaBuilder $schemaBuilder,
         protected Pipeline $pipeline,
@@ -421,12 +424,13 @@ class GraphQL
             $schemaHash,
             $queryHash,
             $this->providesValidationRules::class,
-            array_keys($validationRules),
             $this->configRepository->get('lighthouse.security'),
-            InstalledVersions::getVersion('webonyx/graphql-php'),
-            InstalledVersions::getReference('webonyx/graphql-php'),
-            InstalledVersions::getVersion('nuwave/lighthouse'),
-            InstalledVersions::getReference('nuwave/lighthouse'),
+            $this->installedVersions ??= \Safe\json_encode([
+                InstalledVersions::getVersion('webonyx/graphql-php'),
+                InstalledVersions::getReference('webonyx/graphql-php'),
+                InstalledVersions::getVersion('nuwave/lighthouse'),
+                InstalledVersions::getReference('nuwave/lighthouse'),
+            ]),
         ]));
 
         $cachedResult = $store->get($cacheKey);

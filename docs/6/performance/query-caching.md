@@ -68,7 +68,7 @@ APQ is enabled by default, but depends on query caching being enabled.
 Lighthouse can cache the result of the query validation process as well.
 It only caches queries without errors.
 Lighthouse never caches `QueryComplexity`, which depends on the variables, and [deprecation detection](../digging-deeper/deprecation.md), which has side effects, so they always run.
-Cached results are invalidated when the schema, the `security` config, the validation rules provider class, the names of the cacheable rules, or the installed versions of Lighthouse or `webonyx/graphql-php` change.
+Cached results are invalidated when the schema, the `security` config, the validation rules provider class, or the installed versions of Lighthouse or `webonyx/graphql-php` change.
 When you change how a rule of a custom [`ProvidesCacheableValidationRules`](../security/validation.md#customize-query-validation-rules) or a rule registered with `DocumentValidator::addRule()` validates, clear the store configured in `validation_cache.store`, for example with `php artisan cache:clear <store>`, or `php artisan cache:clear` for the default store.
 That removes all entries in the store, including those that do not belong to Lighthouse.
 Otherwise, stale results remain until `validation_cache.ttl` expires.

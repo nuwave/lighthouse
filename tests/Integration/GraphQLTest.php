@@ -120,6 +120,7 @@ final class GraphQLTest extends TestCase
                 ];
             }
 
+            /** @return array<string, \GraphQL\Validator\Rules\ValidationRule> */
             public function validationRules(): array
             {
                 return [];
