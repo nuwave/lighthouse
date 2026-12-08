@@ -55,6 +55,11 @@ parameters:
   - path: src/GraphQL.php
     message: '#Method Nuwave\\Lighthouse\\GraphQL::validateCacheableRules\(\) should return list<GraphQL\\Error\\Error> but returns (non-empty-)?array<int, GraphQL\\Error\\Error>\.#'
 
+  # Larastan 3.16 drops null from Collection::offsetGet(), older versions need the assertions
+  - path: tests
+    identifier: method.alreadyNarrowedType
+    message: '#^Call to method PHPUnit\\Framework\\Assert::assertInstanceOf\(\) with .+ will always evaluate to true\.$#'
+
   # Laravel changes its generics arity between major versions
   - '#generic class (Illuminate\\Database\\Eloquent\\Builder|Laravel\\Scout\\Builder)( but)? does not specify its types#'
   - '#contains generic type Illuminate\\Testing\\TestResponse<.+> but class Illuminate\\Testing\\TestResponse is not generic\.#'
