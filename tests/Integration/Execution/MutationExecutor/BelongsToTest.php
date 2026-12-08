@@ -196,6 +196,26 @@ final class BelongsToTest extends DBTestCase
         $this->assertSame(0, Task::count());
     }
 
+    public function testConnectNonExistingFromChildHiddenByGlobalScope(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($name: String!) {
+            createTask(input: {
+                name: $name
+                user: {
+                    connect: 1
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'name' => Task::CLEANING,
+        ])->assertGraphQLErrorMessage('Cannot connect non-existing User 1.');
+
+        $this->assertSame(0, Task::withoutGlobalScopes()->count());
+    }
+
     public function testConnectSoftDeleted(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'

@@ -2,10 +2,12 @@
 
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\Query\Builder as QueryBuilder;
+use Nuwave\Lighthouse\Support\Utils;
 
 /**
  * Defers the existence check of nested `connect` operations until the end of the mutation.
@@ -61,92 +63,117 @@ class PendingConnects
             || $this->connectionName !== $related->getConnection()->getName()
             || $this->connectionName !== $child->getConnection()->getName()
         ) {
-            NestedBelongsTo::assertConnectable($related, $qualifiedKey, $id);
+            NestedBelongsTo::assertConnectable(
+                related: $related,
+                qualifiedKey: $qualifiedKey,
+                id: $id,
+            );
 
             return;
         }
 
-        $this->relations[spl_object_id($child) . ':' . $relation->getForeignKeyName()] = $relation;
+        $childID = spl_object_id($child);
+        $this->relations["{$childID}:{$relation->getForeignKeyName()}"] = $relation;
     }
 
     protected function assertAll(): void
     {
-        /** @var array<string, array{relation: \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>, keys: array<int, mixed>}> $groups */
-        $groups = [];
-
+        /**
+         * @var array<string, array{
+         *     relation: \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>,
+         *     childKeys: array<int, mixed>,
+         * }> $children
+         */
+        $children = [];
         foreach ($this->relations as $relation) {
             $child = $relation->getChild();
             if (! $child->exists) {
                 continue;
             }
 
-            $group = $child::class . '|' . $relation->getRelationName();
-            $groups[$group] ??= [
+            $childClass = $child::class;
+            $group = "{$childClass}|{$relation->getRelationName()}";
+            $children[$group] ??= [
                 'relation' => $relation,
-                'keys' => [],
+                'childKeys' => [],
             ];
-            $groups[$group]['keys'][] = $child->getKey();
+            $children[$group]['childKeys'][] = $child->getKey();
         }
 
-        foreach ($groups as ['relation' => $relation, 'keys' => $keys]) {
-            $relation instanceof MorphTo
-                ? $this->assertMorphToExists($relation, $keys)
-                : $this->assertBelongsToExists($relation, $keys);
+        /**
+         * @var array<string, array{
+         *     related: \Illuminate\Database\Eloquent\Model,
+         *     qualifiedKey: string,
+         *     ids: array<int, mixed>,
+         * }> $targets
+         */
+        $targets = [];
+        foreach ($children as ['relation' => $relation, 'childKeys' => $childKeys]) {
+            $foreignKey = $relation->getForeignKeyName();
+            $storedChildren = $this->storedChildren($relation, $childKeys);
+
+            if ($relation instanceof MorphTo) {
+                $morphType = $relation->getMorphType();
+                foreach ($storedChildren->get([$foreignKey, $morphType]) as $storedChild) {
+                    $related = $relation->createModelByType($storedChild->{$morphType});
+                    $this->addTarget($targets, $related, $related->getQualifiedKeyName(), $storedChild->{$foreignKey});
+                }
+            } else {
+                foreach ($storedChildren->pluck($foreignKey) as $id) {
+                    $this->addTarget($targets, $relation->getRelated(), $relation->getQualifiedOwnerKeyName(), $id);
+                }
+            }
         }
-    }
 
-    /**
-     * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
-     * @param  array<int, mixed>  $keys
-     */
-    protected function assertBelongsToExists(BelongsTo $relation, array $keys): void
-    {
-        $foreignKey = $relation->getForeignKeyName();
-        $missingID = $this->childrenOf($relation, $keys)
-            ->whereDoesntHave($relation->getRelationName())
-            ->value($foreignKey);
+        foreach ($targets as ['related' => $related, 'qualifiedKey' => $qualifiedKey, 'ids' => $ids]) {
+            $existingIDs = $related->newQuery()
+                ->useWritePdo()
+                ->whereIn($qualifiedKey, array_unique($ids))
+                ->toBase()
+                ->pluck($qualifiedKey)
+                ->map(static fn (mixed $id): string => (string) $id)
+                ->all();
 
-        if ($missingID !== null) {
-            throw NestedBelongsTo::nonExisting($relation->getRelated(), $missingID);
-        }
-    }
-
-    /**
-     * @param  \Illuminate\Database\Eloquent\Relations\MorphTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
-     * @param  array<int, mixed>  $keys
-     */
-    protected function assertMorphToExists(MorphTo $relation, array $keys): void
-    {
-        $morphType = $relation->getMorphType();
-        $morphTypes = $this->childrenOf($relation, $keys)
-            ->distinct()
-            ->pluck($morphType);
-
-        foreach ($morphTypes as $type) {
-            $related = $relation->createModelByType($type);
-            $missingID = $this->childrenOf($relation, $keys)
-                ->where($morphType, $type)
-                ->whereDoesntHaveMorph($relation->getRelationName(), [$related::class])
-                ->value($relation->getForeignKeyName());
-
-            if ($missingID !== null) {
-                throw NestedBelongsTo::nonExisting($related, $missingID);
+            foreach ($ids as $id) {
+                if (! in_array((string) $id, $existingIDs, true)) {
+                    throw NestedBelongsTo::nonExisting($related, $id);
+                }
             }
         }
     }
 
-    /**
-     * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
-     * @param  array<int, mixed>  $keys
-     *
-     * @return \Illuminate\Database\Eloquent\Builder<\Illuminate\Database\Eloquent\Model>
-     */
-    protected function childrenOf(BelongsTo $relation, array $keys): Builder
+    /** @param  array<string, array{related: \Illuminate\Database\Eloquent\Model, qualifiedKey: string, ids: array<int, mixed>}>  $targets */
+    protected function addTarget(array &$targets, Model $related, string $qualifiedKey, mixed $id): void
     {
-        return $relation->getChild()
-            ->newQuery()
+        $relatedClass = $related::class;
+        $group = "{$relatedClass}|{$qualifiedKey}";
+        $targets[$group] ??= [
+            'related' => $related,
+            'qualifiedKey' => $qualifiedKey,
+            'ids' => [],
+        ];
+        $targets[$group]['ids'][] = $id;
+    }
+
+    /**
+     * Ignores global scopes of the child except soft deletes, since a scope hiding a child does not make its foreign key valid.
+     *
+     * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
+     * @param  array<int, mixed>  $childKeys
+     */
+    protected function storedChildren(BelongsTo $relation, array $childKeys): QueryBuilder
+    {
+        $child = $relation->getChild();
+        $query = $child->newQueryWithoutScopes()
             ->useWritePdo()
-            ->whereKey($keys)
+            ->whereKey($childKeys)
             ->whereNotNull($relation->getQualifiedForeignKeyName());
+
+        if (Utils::classUsesTrait($child, SoftDeletes::class)) {
+            assert(method_exists($child, 'getQualifiedDeletedAtColumn'));
+            $query->whereNull($child->getQualifiedDeletedAtColumn());
+        }
+
+        return $query->toBase();
     }
 }

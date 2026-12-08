@@ -30,12 +30,14 @@ class NestedMorphTo implements ArgResolver
                 $this->morphTypeValue($connectArgsArguments['type']->value),
             );
             $id = $connectArgsArguments['id']->value;
-            Container::getInstance()->make(PendingConnects::class)->connect(
-                $this->relation,
-                $morphToModel,
-                $morphToModel->getQualifiedKeyName(),
-                $id,
-            );
+            Container::getInstance()
+                ->make(PendingConnects::class)
+                ->connect(
+                    relation: $this->relation,
+                    related: $morphToModel,
+                    qualifiedKey: $morphToModel->getQualifiedKeyName(),
+                    id: $id,
+                );
 
             $morphToModel->setAttribute($morphToModel->getKeyName(), $id);
 
