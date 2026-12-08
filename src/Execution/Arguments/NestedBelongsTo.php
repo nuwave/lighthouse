@@ -71,15 +71,9 @@ class NestedBelongsTo implements ArgResolver
             ->where($qualifiedKey, $id)
             ->exists();
         if (! $exists) {
-            throw self::nonExisting($related, $id);
+            $relatedClass = class_basename($related);
+            throw new Error("Cannot connect non-existing {$relatedClass} {$id}.");
         }
-    }
-
-    public static function nonExisting(Model $related, mixed $id): Error
-    {
-        $relatedClass = class_basename($related);
-
-        return new Error("Cannot connect non-existing {$relatedClass} {$id}.");
     }
 
     /** @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation */

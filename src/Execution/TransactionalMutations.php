@@ -36,7 +36,7 @@ class TransactionalMutations
         return $connection->transaction(
             fn (): mixed => Container::getInstance()
                 ->make(PendingConnects::class)
-                ->within(connectionName: $connection->getName(), mutation: $mutation),
+                ->within(connection: $connection, mutation: $mutation),
         );
     }
 }

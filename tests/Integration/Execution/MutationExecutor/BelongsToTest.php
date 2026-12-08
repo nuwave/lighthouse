@@ -6,6 +6,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Color;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
@@ -257,6 +258,92 @@ final class BelongsToTest extends DBTestCase
         ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
 
         $this->assertSame(0, Post::count());
+    }
+
+    public function testConnectByKeyTheDatabaseConsidersEqual(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createTask(input: CreateTaskInput! @spread): Task @create
+        }
+
+        type Task {
+            id: ID!
+        }
+
+        input CreateTaskInput {
+            userByName: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->name = 'Sepp';
+        $user->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createTask(input: {
+                userByName: { connect: "sepp" }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertSame(1, Task::count());
+    }
+
+    public function testConnectFromChildWithCompositeKey(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createProduct(input: CreateProductInput! @spread): Product @create
+        }
+
+        type Product {
+            barcode: String!
+        }
+
+        input CreateProductInput {
+            barcode: String!
+            uuid: String!
+            name: String!
+            color: ConnectColorBelongsTo
+        }
+
+        input ConnectColorBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $color = factory(Color::class)->create();
+        $this->assertInstanceOf(Color::class, $color);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($colorID: ID!) {
+            createProduct(input: {
+                barcode: "foo"
+                uuid: "bar"
+                name: "baz"
+                color: { connect: $colorID }
+            }) {
+                barcode
+            }
+        }
+        GRAPHQL, [
+            'colorID' => $color->id,
+        ])->assertExactJson([
+            'data' => [
+                'createProduct' => [
+                    'barcode' => 'foo',
+                ],
+            ],
+        ]);
     }
 
     public function testConnectCreatedLaterInTheSameMutation(): void
