@@ -2,8 +2,11 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use Illuminate\Container\Container;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
+use Nuwave\Lighthouse\Execution\TransactionalMutations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Color;
@@ -344,6 +347,46 @@ final class BelongsToTest extends DBTestCase
                 ],
             ],
         ]);
+    }
+
+    public function testForgetsConnectsOfFailedNestedMutation(): void
+    {
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->user_id = 1;
+        $task->save();
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+        $transactionalMutations->execute(
+            mutation: static function () use ($transactionalMutations, $task): void {
+                try {
+                    $transactionalMutations->execute(
+                        mutation: static function () use ($task): never {
+                            /** @var \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $user */
+                            $user = $task->user();
+                            Container::getInstance()
+                                ->make(PendingConnects::class)
+                                ->connect(
+                                    relation: $user,
+                                    related: $user->getRelated(),
+                                    qualifiedKey: $user->getQualifiedOwnerKeyName(),
+                                    id: 2,
+                                );
+                            $user->associate(2);
+                            $task->save();
+
+                            throw new \RuntimeException('Nested mutation failed.');
+                        },
+                        connectionName: null,
+                    );
+                } catch (\RuntimeException) {
+                }
+            },
+            connectionName: null,
+        );
+
+        $task->refresh();
+        $this->assertSame(1, $task->user_id);
     }
 
     public function testConnectCreatedLaterInTheSameMutation(): void

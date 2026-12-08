@@ -32,7 +32,13 @@ class PendingConnects
     public function within(ConnectionInterface $connection, \Closure $mutation): mixed
     {
         if ($this->connection !== null) {
-            return $mutation();
+            $relationsBefore = $this->relations;
+            try {
+                return $mutation();
+            } catch (\Throwable $throwable) {
+                $this->relations = $relationsBefore;
+                throw $throwable;
+            }
         }
 
         $this->connection = $connection;
@@ -48,7 +54,7 @@ class PendingConnects
     }
 
     /**
-     * Check the connect at the end of the scope, or right away when no scope covers both models.
+     * Check the connect at the end of the scope, or right away when no scope covers both models or the child has a composite key.
      *
      * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
      */
@@ -72,13 +78,19 @@ class PendingConnects
         }
 
         $childID = spl_object_id($child);
-        $this->relations["{$childID}:{$relation->getForeignKeyName()}"] = $relation;
+        $this->relations["{$childID}|{$this->childGroup($relation)}"] = $relation;
     }
 
     protected function assertAll(): void
     {
-        foreach ($this->targets($this->pendingChildren()) as ['related' => $related, 'qualifiedKey' => $qualifiedKey, 'ids' => $ids]) {
-            $this->assertExist($related, $qualifiedKey, $ids);
+        $children = $this->pendingChildren();
+        $targets = $this->targets($children);
+        foreach ($targets as ['related' => $related, 'qualifiedKey' => $qualifiedKey, 'ids' => $ids]) {
+            $this->assertExist(
+                related: $related,
+                qualifiedKey: $qualifiedKey,
+                ids: $ids,
+            );
         }
     }
 
@@ -97,19 +109,19 @@ class PendingConnects
                 continue;
             }
 
-            $group = $this->mapping($relation);
+            $group = $this->childGroup($relation);
             $children[$group] ??= [
                 'relation' => $relation,
                 'childKeys' => [],
             ];
-            $children[$group]['childKeys'][] = $child->getKey();
+            $children[$group]['childKeys'][] = $child->getRawOriginal($child->getKeyName());
         }
 
         return $children;
     }
 
     /** @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation */
-    protected function mapping(BelongsTo $relation): string
+    protected function childGroup(BelongsTo $relation): string
     {
         $target = $relation instanceof MorphTo
             ? $relation->getMorphType()
@@ -163,7 +175,7 @@ class PendingConnects
         $morphType = $relation->getMorphType();
         foreach ($storedChildren->get([$foreignKey, $morphType]) as $storedChild) {
             $related = $relation->createModelByType($storedChild->{$morphType});
-            // A target on another connection was checked when connected, since the rollback cannot undo its deletion.
+            // Checked when connected, the rollback cannot undo writes on another connection.
             if ($related->getConnection() !== $this->connection) {
                 continue;
             }
@@ -173,7 +185,7 @@ class PendingConnects
     }
 
     /**
-     * Ignores global scopes of the child except soft deletes, since a scope hiding a child does not make its foreign key valid.
+     * A global scope hiding a child does not make its foreign key valid.
      *
      * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
      * @param  array<int, mixed>  $childKeys
@@ -201,6 +213,7 @@ class PendingConnects
             ->useWritePdo()
             ->whereIn($qualifiedKey, array_unique($ids))
             ->toBase()
+            ->select($qualifiedKey)
             ->pluck($qualifiedKey)
             ->map(static fn (mixed $id): string => (string) $id)
             ->all();
@@ -208,7 +221,11 @@ class PendingConnects
         foreach ($ids as $id) {
             // The database may consider keys equal that differ in PHP, e.g. by letter case.
             if (! in_array((string) $id, $existingIDs, true)) {
-                NestedBelongsTo::assertConnectable($related, $qualifiedKey, $id);
+                NestedBelongsTo::assertConnectable(
+                    related: $related,
+                    qualifiedKey: $qualifiedKey,
+                    id: $id,
+                );
             }
         }
     }
