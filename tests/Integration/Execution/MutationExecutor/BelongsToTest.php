@@ -442,6 +442,70 @@ final class BelongsToTest extends DBTestCase
         $this->assertSame(0, User::count());
     }
 
+    public function testConnectChecksRightAwayForChildOnAnotherConnection(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updatePosts(inputs: [UpdatePostInput!]!): [Post!]! @updateMany
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input UpdatePostInput {
+            id: ID!
+            alternateConnections: CreateAlternateConnectionsHasMany
+            user: DeleteUserBelongsTo
+        }
+
+        input CreateAlternateConnectionsHasMany {
+            create: [CreateAlternateConnectionInput!]
+        }
+
+        input CreateAlternateConnectionInput {
+            user: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+        }
+
+        input DeleteUserBelongsTo {
+            delete: Boolean
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $connecting = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $connecting);
+
+        $deleting = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $deleting);
+        $deleting->user()->associate($user);
+        $deleting->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($connectingID: ID!, $deletingID: ID!, $userID: ID!) {
+            updatePosts(inputs: [
+                { id: $connectingID, alternateConnections: { create: [{ user: { connect: $userID } }] } }
+                { id: $deletingID, user: { delete: true } }
+            ]) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'connectingID' => $connecting->id,
+            'deletingID' => $deleting->id,
+            'userID' => $user->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(0, User::whereKey($user->id)->count());
+        $this->assertSame(1, AlternateConnection::count());
+    }
+
     public function testConnectCreatedLaterInTheSameMutation(): void
     {
         $this->schema = self::CONNECT_CREATED_LATER_SCHEMA . self::PLACEHOLDER_QUERY;
