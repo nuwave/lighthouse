@@ -29,6 +29,7 @@ use Nuwave\Lighthouse\Console\UnionCommand;
 use Nuwave\Lighthouse\Console\ValidateSchemaCommand;
 use Nuwave\Lighthouse\Console\ValidatorCommand;
 use Nuwave\Lighthouse\Events\RegisterDirectiveNamespaces;
+use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
 use Nuwave\Lighthouse\Execution\CacheableValidationRulesProvider;
 use Nuwave\Lighthouse\Execution\ContextFactory;
 use Nuwave\Lighthouse\Execution\ContextSerializer;
@@ -84,6 +85,7 @@ class LighthouseServiceProvider extends ServiceProvider
         $this->app->singleton(DirectiveLocator::class);
         $this->app->singleton(TypeRegistry::class);
         $this->app->singleton(ErrorPool::class);
+        $this->app->scoped(PendingConnects::class);
 
         $this->app->bind(CanStreamResponse::class, ResponseStream::class);
         $this->app->bind(CreatesContext::class, ContextFactory::class);

@@ -7,7 +7,9 @@ use Nuwave\Lighthouse\Schema\TypeRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Enums\ImageableType;
+use Tests\Utils\Models\Activity;
 use Tests\Utils\Models\Image;
+use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Task;
 
 final class MorphToTest extends DBTestCase
@@ -151,6 +153,89 @@ final class MorphToTest extends DBTestCase
         GRAPHQL)->assertGraphQLErrorMessage('Cannot connect non-existing Task 1.');
 
         $this->assertSame(0, Image::count());
+    }
+
+    public function testConnectCreatedLaterInTheSameMutation(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createActivity(input: CreateActivityInput! @spread): Activity @create
+        }
+
+        type Activity {
+            id: ID!
+        }
+
+        input CreateActivityInput {
+            content: ConnectContentMorphTo
+            user: CreateUserBelongsTo
+        }
+
+        input ConnectContentMorphTo {
+            connect: ConnectContentInput
+        }
+
+        input ConnectContentInput {
+            type: String!
+            id: ID!
+        }
+
+        input CreateUserBelongsTo {
+            create: CreateUserInput
+        }
+
+        input CreateUserInput {
+            posts: CreatePostsHasMany
+        }
+
+        input CreatePostsHasMany {
+            create: [CreatePostInput!]
+        }
+
+        input CreatePostInput {
+            id: ID!
+            title: String!
+            task: CreateTaskBelongsTo
+        }
+
+        input CreateTaskBelongsTo {
+            create: CreateTaskInput
+        }
+
+        input CreateTaskInput {
+            name: String!
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createActivity(input: {
+                content: {
+                    connect: {
+                        type: "Tests\\Utils\\Models\\Post"
+                        id: 1
+                    }
+                }
+                user: {
+                    create: {
+                        posts: {
+                            create: [{
+                                id: 1
+                                title: "foo"
+                                task: { create: { name: "bar" } }
+                            }]
+                        }
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $activity = Activity::firstOrFail();
+        $this->assertInstanceOf(Post::class, $activity->content);
+        $this->assertSame(1, $activity->content->id);
     }
 
     public function testConnectsMorphToWithEnumType(): void

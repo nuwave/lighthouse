@@ -4,6 +4,7 @@ namespace Nuwave\Lighthouse\Execution;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Database\DatabaseManager;
+use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
 
 class TransactionalMutations
 {
@@ -12,6 +13,7 @@ class TransactionalMutations
     public function __construct(
         protected DatabaseManager $databaseManager,
         ConfigRepository $configRepository,
+        protected PendingConnects $pendingConnects,
     ) {
         $this->shouldTransact = $configRepository->get('lighthouse.transactional_mutations');
     }
@@ -25,10 +27,14 @@ class TransactionalMutations
      */
     public function execute(\Closure $mutation, ?string $connectionName)
     {
-        return $this->shouldTransact
-            ? $this->databaseManager
-                ->connection($connectionName)
-                ->transaction($mutation)
-            : $mutation();
+        if (! $this->shouldTransact) {
+            return $mutation();
+        }
+
+        $connection = $this->databaseManager->connection($connectionName);
+
+        return $connection->transaction(
+            fn (): mixed => $this->pendingConnects->within($connection->getName(), $mutation),
+        );
     }
 }

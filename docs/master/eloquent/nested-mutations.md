@@ -103,6 +103,9 @@ input CreateUserInput {
 
 To create a new model and connect it to an existing model, pass the ID of the model you want to associate.
 If no model with that ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
+With [transactional mutations](../getting-started/configuration.md), Lighthouse checks this when the mutation finishes.
+You can thus connect a model that a later part of the same mutation creates.
+The check applies to the foreign key the model holds at that point, so a later `disconnect` or deletion of the model counts.
 
 ```graphql
 mutation {
@@ -291,6 +294,7 @@ input ConnectImageableInput {
 
 You can use `connect` to associate existing models.
 If no model of that type and ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
+Lighthouse checks this when the mutation finishes, [as for `BelongsTo`](#belongsto).
 
 ```graphql
 mutation {

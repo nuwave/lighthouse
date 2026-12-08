@@ -2,6 +2,7 @@
 
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
+use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -29,7 +30,8 @@ class NestedMorphTo implements ArgResolver
                 $this->morphTypeValue($connectArgsArguments['type']->value),
             );
             $id = $connectArgsArguments['id']->value;
-            NestedBelongsTo::assertConnectable(
+            Container::getInstance()->make(PendingConnects::class)->connect(
+                $this->relation,
                 $morphToModel,
                 $morphToModel->getQualifiedKeyName(),
                 $id,
