@@ -23,7 +23,7 @@ class BindingExists implements InvokableRule, ValidatorAwareRule
      *
      * @param  string  $attribute
      *
-     * @parent mixed $value
+     * @param  mixed  $value
      *
      * @param  \Closure(string): \Illuminate\Translation\PotentiallyTranslatedString  $fail
      */
