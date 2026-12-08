@@ -10,6 +10,7 @@ use Nuwave\Lighthouse\Execution\TransactionalMutations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Color;
+use Tests\Utils\Models\Comment;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
@@ -518,7 +519,7 @@ final class BelongsToTest extends DBTestCase
         $this->assertSame(1, Task::count());
     }
 
-    public function testConnectFromChildDeletedLaterInTheSameMutation(): void
+    public function testConnectFromChildSoftDeletedLaterInTheSameMutation(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type Mutation {
@@ -567,9 +568,63 @@ final class BelongsToTest extends DBTestCase
         }
         GRAPHQL, [
             'userID' => $user->id,
+        ])->assertGraphQLErrorMessage('Cannot connect non-existing Task 1.');
+
+        $this->assertSame(0, Post::withTrashed()->count());
+    }
+
+    public function testConnectFromChildPermanentlyDeletedLaterInTheSameMutation(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updatePost(input: UpdatePostInput! @spread): Post @update
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input UpdatePostInput {
+            id: ID!
+            comments: CreateAndDeleteCommentsHasMany
+        }
+
+        input CreateAndDeleteCommentsHasMany {
+            create: [CreateCommentInput!]
+            delete: [ID!]
+        }
+
+        input CreateCommentInput {
+            id: ID!
+            comment: String!
+            user: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($postID: ID!) {
+            updatePost(input: {
+                id: $postID
+                comments: {
+                    create: [{ id: 1, comment: "foo", user: { connect: 999 } }]
+                    delete: [1]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'postID' => $post->id,
         ])->assertGraphQLErrorFree();
 
-        $this->assertSame(0, Post::count());
+        $this->assertSame(0, Comment::count());
     }
 
     public function testConnectCreatedLaterWithoutTransactionalMutations(): void

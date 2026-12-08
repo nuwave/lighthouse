@@ -104,7 +104,7 @@ To create a new model and connect it to an existing model, pass the ID of the mo
 If no model with that ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 With [transactional mutations](#partial-failure), Lighthouse checks the foreign key as it stands when the mutation finishes, unless a model involved uses another database connection or the new model has a composite primary key.
 You can thus connect a model that a later part of the same mutation creates.
-A later `disconnect` or deletion of the new model skips the check.
+A later `disconnect` or permanent deletion of the new model skips the check.
 A later deletion of the connected model fails it.
 A database foreign key constraint rejects a missing ID when the model is saved, before Lighthouse checks it, so the mutation fails with a database error.
 Connecting a model created later thus requires the foreign key to have no constraint, or one deferred to the end of the transaction, such as `DEFERRABLE INITIALLY DEFERRED` in PostgreSQL.

@@ -6,9 +6,7 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Builder as QueryBuilder;
-use Nuwave\Lighthouse\Support\Utils;
 
 /**
  * Defers the existence check of nested `connect` operations until the end of the mutation.
@@ -199,18 +197,12 @@ class PendingConnects
      */
     protected function storedChildren(BelongsTo $relation, array $childKeys): QueryBuilder
     {
-        $child = $relation->getChild();
-        $query = $child->newQueryWithoutScopes()
+        return $relation->getChild()
+            ->newQueryWithoutScopes()
             ->useWritePdo()
             ->whereKey($childKeys)
-            ->whereNotNull($relation->getQualifiedForeignKeyName());
-
-        if (Utils::classUsesTrait($child, SoftDeletes::class)) {
-            assert(method_exists($child, 'getQualifiedDeletedAtColumn'));
-            $query->whereNull($child->getQualifiedDeletedAtColumn());
-        }
-
-        return $query->toBase();
+            ->whereNotNull($relation->getQualifiedForeignKeyName())
+            ->toBase();
     }
 
     /** @param  array<int, mixed>  $ids */
