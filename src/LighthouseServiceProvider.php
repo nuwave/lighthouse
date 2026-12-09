@@ -85,7 +85,7 @@ class LighthouseServiceProvider extends ServiceProvider
         $this->app->singleton(DirectiveLocator::class);
         $this->app->singleton(TypeRegistry::class);
         $this->app->singleton(ErrorPool::class);
-        $this->app->scoped(PendingConnects::class);
+        $this->app->singleton(PendingConnects::class);
 
         $this->app->bind(CanStreamResponse::class, ResponseStream::class);
         $this->app->bind(CreatesContext::class, ContextFactory::class);
