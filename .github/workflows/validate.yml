@@ -87,7 +87,7 @@ jobs:
           ${{ matrix.composer.arg }}
 
       # TODO use the default GitHub error format after https://github.com/actions/runner/issues/4834 is fixed
-      - run: vendor/bin/phpstan --verbose --error-format=table
+      - run: vendor/bin/phpstan --verbose --error-format=raw
 
   tests:
     name: PHPUnit on PHP ${{ matrix.php-version }} with Laravel ${{ matrix.laravel-version }} and ${{ matrix.composer.name }} dependencies
