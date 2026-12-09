@@ -24,7 +24,7 @@ class BindingExists implements InvokableRule, ValidatorAwareRule
      * @param  string  $attribute
      * @param  \Closure(string): \Illuminate\Translation\PotentiallyTranslatedString  $fail
      */
-    public function __invoke($attribute, $value, $fail): void
+    public function __invoke($attribute, mixed $value, $fail): void
     {
         $binding = $this->directive->transform($value);
 
