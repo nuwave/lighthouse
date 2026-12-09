@@ -86,7 +86,7 @@ jobs:
           --update-with-all-dependencies
           ${{ matrix.composer.arg }}
 
-      # TODO use the default GitHub error format after https://github.com/actions/runner/issues/4834 is fixed
+      # TODO drop --error-format=raw after https://github.com/actions/runner/issues/4834 is fixed
       - run: vendor/bin/phpstan --verbose --error-format=raw
 
   tests:
