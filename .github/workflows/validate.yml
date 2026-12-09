@@ -10,8 +10,6 @@ env:
   LIGHTHOUSE_TEST_DB_PASSWORD: root
   LIGHTHOUSE_TEST_DB_HOST: 127.0.0.1
   LIGHTHOUSE_TEST_REDIS_HOST: 127.0.0.1
-  LIGHTHOUSE_TEST_DB_PORT: 33060
-  LIGHTHOUSE_TEST_REDIS_PORT: 63790
 
 jobs:
   static-analysis:
@@ -88,7 +86,8 @@ jobs:
           --update-with-all-dependencies
           ${{ matrix.composer.arg }}
 
-      - run: vendor/bin/phpstan --verbose
+      # TODO use the default GitHub error format after https://github.com/actions/runner/issues/4834 is fixed
+      - run: vendor/bin/phpstan --verbose --error-format=table
 
   tests:
     name: PHPUnit on PHP ${{ matrix.php-version }} with Laravel ${{ matrix.laravel-version }} and ${{ matrix.composer.name }} dependencies
@@ -105,12 +104,12 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: test
         ports:
-          - 33060:3306
+          - 3306
         options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
       redis:
         image: redis:6
         ports:
-          - 63790:6379
+          - 6379
         options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
 
     steps:
@@ -146,6 +145,9 @@ jobs:
           ${{ matrix.composer.arg }}
 
       - run: vendor/bin/phpunit
+        env:
+          LIGHTHOUSE_TEST_DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          LIGHTHOUSE_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
 
   coverage:
     runs-on: ubuntu-latest
@@ -157,12 +159,12 @@ jobs:
           MYSQL_ROOT_PASSWORD: root
           MYSQL_DATABASE: test
         ports:
-          - 33060:3306
+          - 3306
         options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
       redis:
         image: redis:6
         ports:
-          - 63790:6379
+          - 6379
         options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
 
     steps:
@@ -184,6 +186,9 @@ jobs:
       - run: composer require laravel/framework:^13 --no-interaction --prefer-dist --no-progress
 
       - run: vendor/bin/phpunit --coverage-clover=coverage.xml
+        env:
+          LIGHTHOUSE_TEST_DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          LIGHTHOUSE_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
 
       - name: "Upload to Codecov"
         uses: codecov/codecov-action@v7
