@@ -22,12 +22,9 @@ class BindingExists implements InvokableRule, ValidatorAwareRule
      * @see https://laravel.com/docs/9.x/validation#using-rule-objects
      *
      * @param  string  $attribute
-     *
-     * @parent mixed $value
-     *
      * @param  \Closure(string): \Illuminate\Translation\PotentiallyTranslatedString  $fail
      */
-    public function __invoke($attribute, $value, $fail): void
+    public function __invoke($attribute, mixed $value, $fail): void
     {
         $binding = $this->directive->transform($value);
 
