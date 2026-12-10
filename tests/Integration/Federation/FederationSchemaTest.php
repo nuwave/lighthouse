@@ -266,6 +266,8 @@ final class FederationSchemaTest extends TestCase
             $this->assertStringContainsString('secret: String', $sdl);
             $this->assertStringNotContainsString('@policy(name: "admin")', $sdl);
         }
+
+        $this->app->make(Validator::class)->validate();
     }
 
     public function testPreservesApplicationDefinedPolicyDirectiveInFederationV2WhenNotImported(): void
@@ -295,6 +297,33 @@ final class FederationSchemaTest extends TestCase
             $this->assertStringContainsString('secret: String', $sdl);
             $this->assertStringNotContainsString('@policy(name: "admin")', $sdl);
         }
+
+        $this->app->make(Validator::class)->validate();
+    }
+
+    public function testPreservesSingletonImportedFederationV2Directive(): void
+    {
+        $schemaExtension = /** @lang GraphQL */ <<<'GRAPHQL'
+        extend schema @link(url: "https://specs.apollo.dev/federation/v2.12", import: "@authenticated")
+        GRAPHQL;
+
+        $this->schema = "{$schemaExtension}\n" . /** @lang GraphQL */ <<<'GRAPHQL'
+        type User @key(fields: "id") {
+          id: ID!
+          secret: String @authenticated
+        }
+        GRAPHQL;
+
+        $serviceSdl = $this->_serviceSdl();
+        $tester = $this->commandTester(new PrintSchemaCommand());
+        $tester->execute(['--federation' => true]);
+
+        foreach ([$serviceSdl, $tester->getDisplay()] as $sdl) {
+            $this->assertSdlContainsString($schemaExtension, $sdl);
+            $this->assertStringContainsString('secret: String @authenticated', $sdl);
+        }
+
+        $this->app->make(Validator::class)->validate();
     }
 
     public function testPreservesDirectivesOnUnionExtensions(): void
