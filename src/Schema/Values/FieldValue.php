@@ -163,9 +163,9 @@ class FieldValue
         }
 
         return function (mixed $root, array $baseArgs, GraphQLContext $context, BaseResolveInfo $baseResolveInfo) use ($resolver): mixed {
-            $path = FieldPath::withoutLists($baseResolveInfo->path);
+            $key = static::transformedResolveArgsKey($baseResolveInfo);
 
-            if (! isset(self::$transformedResolveArgs[$path])) {
+            if (! isset(self::$transformedResolveArgs[$key])) {
                 $argumentSetFactory = Container::getInstance()->make(ArgumentSetFactory::class);
 
                 $argumentSet = $argumentSetFactory->fromResolveInfo($baseArgs, $baseResolveInfo);
@@ -175,12 +175,29 @@ class FieldValue
 
                 $args = $argumentSet->toArray();
 
-                self::$transformedResolveArgs[$path] = [$args, $argumentSet];
+                self::$transformedResolveArgs[$key] = [$args, $argumentSet];
             } else {
-                [$args, $argumentSet] = self::$transformedResolveArgs[$path];
+                [$args, $argumentSet] = self::$transformedResolveArgs[$key];
             }
 
             return ($resolver)($root, $args, $context, new ResolveInfo($baseResolveInfo, $argumentSet));
         };
+    }
+
+    /**
+     * Key the transformed arguments by the field nodes they come from.
+     *
+     * Items of a list resolve the same field nodes, so they share one entry.
+     * Fields with the same path may come from different parent types and field nodes, e.g. inline fragments on a union.
+     * The object IDs of the field nodes are unique while the cache lives, since it is cleared after each execution.
+     */
+    protected static function transformedResolveArgsKey(BaseResolveInfo $resolveInfo): string
+    {
+        $key = $resolveInfo->parentType->name . '|' . FieldPath::withoutLists($resolveInfo->path);
+        foreach ($resolveInfo->fieldNodes as $fieldNode) {
+            $key .= '|' . spl_object_id($fieldNode);
+        }
+
+        return $key;
     }
 }
