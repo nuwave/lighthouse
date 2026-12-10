@@ -37,7 +37,11 @@ class PendingConnects
             try {
                 return $mutation();
             } catch (\Throwable $throwable) {
-                $this->relations = $relationsBefore;
+                // Only a rollback on the tracked connection undoes the writes these connects made.
+                if ($connection === $this->connection) {
+                    $this->relations = $relationsBefore;
+                }
+
                 throw $throwable;
             }
         }

@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use GraphQL\Error\Error;
 use Illuminate\Container\Container;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
@@ -389,6 +390,43 @@ final class BelongsToTest extends DBTestCase
 
         $task->refresh();
         $this->assertSame(1, $task->user_id);
+    }
+
+    public function testKeepsConnectsOfFailedNestedMutationOnAnotherConnection(): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+
+        $this->expectExceptionObject(new Error('Cannot connect non-existing User 2.'));
+        $transactionalMutations->execute(
+            mutation: static function () use ($transactionalMutations, $task): void {
+                try {
+                    $transactionalMutations->execute(
+                        mutation: static function () use ($task): never {
+                            /** @var \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $user */
+                            $user = $task->user();
+                            Container::getInstance()
+                                ->make(PendingConnects::class)
+                                ->connect(
+                                    relation: $user,
+                                    related: $user->getRelated(),
+                                    qualifiedKey: $user->getQualifiedOwnerKeyName(),
+                                    id: 2,
+                                );
+                            $user->associate(2);
+                            $task->save();
+
+                            throw new \RuntimeException('Nested mutation failed.');
+                        },
+                        connectionName: DBTestCase::ALTERNATE_CONNECTION,
+                    );
+                } catch (\RuntimeException) {
+                }
+            },
+            connectionName: null,
+        );
     }
 
     public function testConnectChecksRightAwayForRelatedOnAnotherConnection(): void
