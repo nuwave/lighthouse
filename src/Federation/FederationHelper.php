@@ -27,6 +27,9 @@ class FederationHelper
                 }
 
                 $imports = ASTHelper::directiveArgValue($directive, 'import');
+                if (is_string($imports) || (is_array($imports) && isset($imports['name']))) {
+                    $imports = [$imports];
+                }
                 if (! is_array($imports)) {
                     continue;
                 }
