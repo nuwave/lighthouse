@@ -64,6 +64,10 @@ class FederationPrinter
         OverrideDirective::NAME,
         TagDirective::NAME,
         LinkDirective::NAME,
+        ComposeDirectiveDirective::NAME,
+    ];
+
+    public const FEDERATION_V2_DIRECTIVES = [
         AuthenticatedDirective::NAME,
         RequiresScopesDirective::NAME,
         PolicyDirective::NAME,
@@ -72,7 +76,6 @@ class FederationPrinter
         CostDirective::NAME,
         ListSizeDirective::NAME,
         CacheTagDirective::NAME,
-        ComposeDirectiveDirective::NAME,
     ];
 
     public static function print(Schema $schema): string
@@ -114,6 +117,7 @@ class FederationPrinter
 
         $federationDirectives = array_merge(
             static::FEDERATION_DIRECTIVES,
+            FederationHelper::importedFederationDirectives($schema, static::FEDERATION_V2_DIRECTIVES),
             FederationHelper::directivesToCompose($schema),
         );
 
