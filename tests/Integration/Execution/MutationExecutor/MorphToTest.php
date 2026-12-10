@@ -210,6 +210,67 @@ final class MorphToTest extends DBTestCase
         );
     }
 
+    public function testDefersCheckOfTargetWhenTheRelationWasBuiltForAnotherConnection(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updateImages(inputs: [UpdateImageInput!]!): [Image!]! @updateMany
+        }
+
+        type Image {
+            id: ID!
+        }
+
+        input UpdateImageInput {
+            id: ID!
+            imageable: UpdateImageableOperations
+        }
+
+        input UpdateImageableOperations {
+            connect: ConnectImageableInput
+            delete: Boolean
+        }
+
+        input ConnectImageableInput {
+            type: String!
+            id: ID!
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $alternateConnection = factory(AlternateConnection::class)->create();
+        $this->assertInstanceOf(AlternateConnection::class, $alternateConnection);
+
+        $connecting = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $connecting);
+        $connecting->imageable()->associate($alternateConnection);
+        $connecting->save();
+
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $deleting = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $deleting);
+        $deleting->imageable()->associate($task);
+        $deleting->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($connectingID: ID!, $deletingID: ID!, $taskID: ID!) {
+            updateImages(inputs: [
+                { id: $connectingID, imageable: { connect: { type: "Tests\\Utils\\Models\\Task", id: $taskID } } }
+                { id: $deletingID, imageable: { delete: true } }
+            ]) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'connectingID' => $connecting->id,
+            'deletingID' => $deleting->id,
+            'taskID' => $task->id,
+        ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
+
+        $this->assertSame(1, Task::count());
+    }
+
     public function testConnectsMorphTo(): void
     {
         $task = factory(Task::class)->make();

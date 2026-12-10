@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use Illuminate\Container\Container;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -26,8 +27,9 @@ class NestedMorphTo implements ArgResolver
             $connectArgs = $args->arguments['connect']->value;
             $connectArgsArguments = $connectArgs->arguments;
 
-            $morphToModel = $this->relation->createModelByType(
-                $this->morphTypeValue($connectArgsArguments['type']->value),
+            $morphToModel = self::morphTarget(
+                child: $model,
+                morphType: $this->morphTypeValue($connectArgsArguments['type']->value),
             );
             $id = $connectArgsArguments['id']->value;
             Container::getInstance()
@@ -45,6 +47,20 @@ class NestedMorphTo implements ArgResolver
         }
 
         NestedBelongsTo::disconnectOrDelete($this->relation, $args);
+    }
+
+    /** Unlike `MorphTo::createModelByType()`, does not inherit the connection of the type the relation was built for. */
+    public static function morphTarget(Model $child, string $morphType): Model
+    {
+        $class = Model::getActualClassNameForMorph($morphType);
+        $related = new $class();
+        assert($related instanceof Model);
+
+        if ($related->getConnectionName() === null) {
+            $related->setConnection($child->getConnectionName());
+        }
+
+        return $related;
     }
 
     protected function morphTypeValue(mixed $morphType): string
