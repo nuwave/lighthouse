@@ -32,19 +32,17 @@ class FederationHelper
                 }
 
                 foreach ($imports as $import) {
-                    $name = is_string($import)
+                    $sourceName = is_string($import)
                         ? $import
-                        : (is_array($import) && is_string($import['as'] ?? $import['name'] ?? null)
-                            ? ($import['as'] ?? $import['name'])
-                            : null);
+                        : (is_array($import) ? ($import['name'] ?? null) : null);
+                    $name = is_array($import) ? ($import['as'] ?? $sourceName) : $sourceName;
 
-                    if ($name === null) {
+                    if (! is_string($sourceName) || ! is_string($name)) {
                         continue;
                     }
 
-                    $directiveName = ltrim($name, '@');
-                    if (in_array($directiveName, $supportedDirectives, true)) {
-                        $importedDirectives[] = $directiveName;
+                    if (in_array(ltrim($sourceName, '@'), $supportedDirectives, true)) {
+                        $importedDirectives[] = ltrim($name, '@');
                     }
                 }
             }
