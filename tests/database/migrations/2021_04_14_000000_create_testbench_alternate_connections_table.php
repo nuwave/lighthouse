@@ -11,6 +11,7 @@ final class CreateTestbenchAlternateConnectionsTable extends Migration
         Schema::create('alternate_connections', function (Blueprint $table): void {
             $table->id();
             $table->unsignedBigInteger('user_id')->nullable();
+            $table->unsignedBigInteger('post_id')->nullable();
         });
     }
 

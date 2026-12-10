@@ -2,10 +2,17 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use GraphQL\Error\Error;
+use Illuminate\Container\Container;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
+use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
+use Nuwave\Lighthouse\Execution\TransactionalMutations;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\AlternateConnection;
+use Tests\Utils\Models\Color;
+use Tests\Utils\Models\Comment;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
@@ -84,6 +91,67 @@ final class BelongsToTest extends DBTestCase
     }
     GRAPHQL . self::PLACEHOLDER_QUERY;
 
+    private const CONNECT_CREATED_LATER_SCHEMA = /** @lang GraphQL */ <<<'GRAPHQL'
+    type Mutation {
+        createTask(input: CreateTaskInput! @spread): Task @create
+    }
+
+    type Task {
+        id: ID!
+        user: User @belongsTo
+    }
+
+    type User {
+        id: ID!
+    }
+
+    input CreateTaskInput {
+        name: String!
+        user: ConnectUserBelongsTo
+        post: CreatePostHasOne
+    }
+
+    input ConnectUserBelongsTo {
+        connect: ID
+    }
+
+    input CreatePostHasOne {
+        create: CreatePostInput
+    }
+
+    input CreatePostInput {
+        title: String!
+        user: CreateUserBelongsTo
+    }
+
+    input CreateUserBelongsTo {
+        create: CreateUserInput
+    }
+
+    input CreateUserInput {
+        id: ID!
+    }
+    GRAPHQL;
+
+    private const CONNECT_CREATED_LATER_MUTATION = /** @lang GraphQL */ <<<'GRAPHQL'
+    mutation {
+        createTask(input: {
+            name: "foo"
+            user: { connect: 1 }
+            post: {
+                create: {
+                    title: "bar"
+                    user: { create: { id: 1 } }
+                }
+            }
+        }) {
+            user {
+                id
+            }
+        }
+    }
+    GRAPHQL;
+
     public function testCreateAndConnectWithBelongsTo(): void
     {
         $user = factory(User::class)->create();
@@ -135,6 +203,26 @@ final class BelongsToTest extends DBTestCase
         $this->assertSame(0, Task::count());
     }
 
+    public function testConnectNonExistingFromChildHiddenByGlobalScope(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($name: String!) {
+            createTask(input: {
+                name: $name
+                user: {
+                    connect: 1
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'name' => Task::CLEANING,
+        ])->assertGraphQLErrorMessage('Cannot connect non-existing User 1.');
+
+        $this->assertSame(0, Task::withoutGlobalScopes()->count());
+    }
+
     public function testConnectSoftDeleted(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
@@ -176,6 +264,569 @@ final class BelongsToTest extends DBTestCase
         ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
 
         $this->assertSame(0, Post::count());
+    }
+
+    public function testConnectByKeyTheDatabaseConsidersEqual(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createTask(input: CreateTaskInput! @spread): Task @create
+        }
+
+        type Task {
+            id: ID!
+        }
+
+        input CreateTaskInput {
+            userByName: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->name = 'Sepp';
+        $user->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createTask(input: {
+                userByName: { connect: "sepp" }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertSame(1, Task::count());
+    }
+
+    public function testConnectFromChildWithCompositeKey(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createProduct(input: CreateProductInput! @spread): Product @create
+        }
+
+        type Product {
+            barcode: String!
+        }
+
+        input CreateProductInput {
+            barcode: String!
+            uuid: String!
+            name: String!
+            color: ConnectColorBelongsTo
+        }
+
+        input ConnectColorBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $color = factory(Color::class)->create();
+        $this->assertInstanceOf(Color::class, $color);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($colorID: ID!) {
+            createProduct(input: {
+                barcode: "foo"
+                uuid: "bar"
+                name: "baz"
+                color: { connect: $colorID }
+            }) {
+                barcode
+            }
+        }
+        GRAPHQL, [
+            'colorID' => $color->id,
+        ])->assertExactJson([
+            'data' => [
+                'createProduct' => [
+                    'barcode' => 'foo',
+                ],
+            ],
+        ]);
+    }
+
+    public function testForgetsConnectsOfFailedNestedMutation(): void
+    {
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->user_id = 1;
+        $task->save();
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+        $transactionalMutations->execute(
+            mutation: static function () use ($transactionalMutations, $task): void {
+                try {
+                    $transactionalMutations->execute(
+                        mutation: static function () use ($task): never {
+                            /** @var \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $user */
+                            $user = $task->user();
+                            Container::getInstance()
+                                ->make(PendingConnects::class)
+                                ->connect(
+                                    relation: $user,
+                                    related: $user->getRelated(),
+                                    qualifiedKey: $user->getQualifiedOwnerKeyName(),
+                                    id: 2,
+                                );
+                            $user->associate(2);
+                            $task->save();
+
+                            throw new \RuntimeException('Nested mutation failed.');
+                        },
+                        connectionName: null,
+                    );
+                } catch (\RuntimeException) {
+                }
+            },
+            connectionName: null,
+        );
+
+        $task->refresh();
+        $this->assertSame(1, $task->user_id);
+    }
+
+    public function testKeepsConnectsOfFailedNestedMutationOnAnotherConnection(): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+
+        $this->expectExceptionObject(new Error('Cannot connect non-existing User 2.'));
+        $transactionalMutations->execute(
+            mutation: static function () use ($transactionalMutations, $task): void {
+                try {
+                    $transactionalMutations->execute(
+                        mutation: static function () use ($task): never {
+                            /** @var \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $user */
+                            $user = $task->user();
+                            Container::getInstance()
+                                ->make(PendingConnects::class)
+                                ->connect(
+                                    relation: $user,
+                                    related: $user->getRelated(),
+                                    qualifiedKey: $user->getQualifiedOwnerKeyName(),
+                                    id: 2,
+                                );
+                            $user->associate(2);
+                            $task->save();
+
+                            throw new \RuntimeException('Nested mutation failed.');
+                        },
+                        connectionName: DBTestCase::ALTERNATE_CONNECTION,
+                    );
+                } catch (\RuntimeException) {
+                }
+            },
+            connectionName: null,
+        );
+    }
+
+    public function testConnectFromChildWhoseDeletionRolledBack(): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+
+        $this->expectExceptionObject(new Error('Cannot connect non-existing User 2.'));
+        $transactionalMutations->execute(
+            mutation: static function () use ($transactionalMutations, $task): void {
+                /** @var \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $user */
+                $user = $task->user();
+                Container::getInstance()
+                    ->make(PendingConnects::class)
+                    ->connect(
+                        relation: $user,
+                        related: $user->getRelated(),
+                        qualifiedKey: $user->getQualifiedOwnerKeyName(),
+                        id: 2,
+                    );
+                $user->associate(2);
+                $task->save();
+
+                try {
+                    $transactionalMutations->execute(
+                        mutation: static function () use ($task): never {
+                            $task->forceDelete();
+
+                            throw new \RuntimeException('Nested mutation failed.');
+                        },
+                        connectionName: null,
+                    );
+                } catch (\RuntimeException) {
+                }
+            },
+            connectionName: null,
+        );
+    }
+
+    public function testConnectChecksRightAwayForRelatedOnAnotherConnection(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updateAlternateConnections(inputs: [UpdateAlternateConnectionInput!]!): [AlternateConnection!]! @updateMany
+        }
+
+        type AlternateConnection {
+            id: ID!
+        }
+
+        input UpdateAlternateConnectionInput {
+            id: ID!
+            user: UpdateUserBelongsTo
+        }
+
+        input UpdateUserBelongsTo {
+            connect: ID
+            delete: Boolean
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $connecting = factory(AlternateConnection::class)->create();
+        $this->assertInstanceOf(AlternateConnection::class, $connecting);
+
+        $deleting = factory(AlternateConnection::class)->make();
+        $this->assertInstanceOf(AlternateConnection::class, $deleting);
+        $deleting->user()->associate($user);
+        $deleting->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($connectingID: ID!, $deletingID: ID!, $userID: ID!) {
+            updateAlternateConnections(inputs: [
+                { id: $connectingID, user: { connect: $userID } }
+                { id: $deletingID, user: { delete: true } }
+            ]) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'connectingID' => $connecting->id,
+            'deletingID' => $deleting->id,
+            'userID' => $user->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(0, User::count());
+    }
+
+    public function testConnectChecksRightAwayForChildOnAnotherConnection(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updatePosts(inputs: [UpdatePostInput!]!): [Post!]! @updateMany
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input UpdatePostInput {
+            id: ID!
+            alternateConnections: CreateAlternateConnectionsHasMany
+            user: DeleteUserBelongsTo
+        }
+
+        input CreateAlternateConnectionsHasMany {
+            create: [CreateAlternateConnectionInput!]
+        }
+
+        input CreateAlternateConnectionInput {
+            user: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+        }
+
+        input DeleteUserBelongsTo {
+            delete: Boolean
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $connecting = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $connecting);
+
+        $deleting = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $deleting);
+        $deleting->user()->associate($user);
+        $deleting->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($connectingID: ID!, $deletingID: ID!, $userID: ID!) {
+            updatePosts(inputs: [
+                { id: $connectingID, alternateConnections: { create: [{ user: { connect: $userID } }] } }
+                { id: $deletingID, user: { delete: true } }
+            ]) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'connectingID' => $connecting->id,
+            'deletingID' => $deleting->id,
+            'userID' => $user->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(0, User::whereKey($user->id)->count());
+        $this->assertSame(1, AlternateConnection::count());
+    }
+
+    public function testConnectCreatedLaterInTheSameMutation(): void
+    {
+        $this->schema = self::CONNECT_CREATED_LATER_SCHEMA . self::PLACEHOLDER_QUERY;
+
+        $this->graphQL(self::CONNECT_CREATED_LATER_MUTATION)->assertExactJson([
+            'data' => [
+                'createTask' => [
+                    'user' => [
+                        'id' => '1',
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    public function testConnectAndDisconnectNonExisting(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createTask(input: CreateTaskInput! @spread): Task @create
+        }
+
+        type Task {
+            id: ID!
+            user: User @belongsTo
+        }
+
+        type User {
+            id: ID!
+        }
+
+        input CreateTaskInput {
+            name: String!
+            user: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+            disconnect: Boolean
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createTask(input: {
+                name: "foo"
+                user: { connect: 1, disconnect: true }
+            }) {
+                user {
+                    id
+                }
+            }
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'createTask' => [
+                    'user' => null,
+                ],
+            ],
+        ]);
+    }
+
+    public function testConnectDeletedLaterInTheSameMutation(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createPost(input: CreatePostInput! @spread): Post @create
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input CreatePostInput {
+            title: String!
+            task: ConnectTaskBelongsTo
+            user: UpdateUserBelongsTo
+        }
+
+        input ConnectTaskBelongsTo {
+            connect: ID
+        }
+
+        input UpdateUserBelongsTo {
+            update: UpdateUserInput
+        }
+
+        input UpdateUserInput {
+            id: ID!
+            tasks: DeleteTasksHasMany
+        }
+
+        input DeleteTasksHasMany {
+            delete: [ID!]
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->user()->associate($user);
+        $task->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!, $userID: ID!) {
+            createPost(input: {
+                title: "foo"
+                task: { connect: $taskID }
+                user: {
+                    update: {
+                        id: $userID
+                        tasks: { delete: [$taskID] }
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+            'userID' => $user->id,
+        ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
+
+        $this->assertSame(0, Post::count());
+        $this->assertSame(1, Task::count());
+    }
+
+    public function testConnectFromChildSoftDeletedLaterInTheSameMutation(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updateUser(input: UpdateUserInput! @spread): User @update
+        }
+
+        type User {
+            id: ID!
+        }
+
+        input UpdateUserInput {
+            id: ID!
+            posts: CreateAndDeletePostsHasMany
+        }
+
+        input CreateAndDeletePostsHasMany {
+            create: [CreatePostInput!]
+            delete: [ID!]
+        }
+
+        input CreatePostInput {
+            id: ID!
+            title: String!
+            task: ConnectTaskBelongsTo
+        }
+
+        input ConnectTaskBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($userID: ID!) {
+            updateUser(input: {
+                id: $userID
+                posts: {
+                    create: [{ id: 1, title: "foo", task: { connect: 1 } }]
+                    delete: [1]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'userID' => $user->id,
+        ])->assertGraphQLErrorMessage('Cannot connect non-existing Task 1.');
+
+        $this->assertSame(0, Post::withTrashed()->count());
+    }
+
+    public function testConnectFromChildPermanentlyDeletedLaterInTheSameMutation(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            updatePost(input: UpdatePostInput! @spread): Post @update
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input UpdatePostInput {
+            id: ID!
+            comments: CreateAndDeleteCommentsHasMany
+        }
+
+        input CreateAndDeleteCommentsHasMany {
+            create: [CreateCommentInput!]
+            delete: [ID!]
+        }
+
+        input CreateCommentInput {
+            id: ID!
+            comment: String!
+            user: ConnectUserBelongsTo
+        }
+
+        input ConnectUserBelongsTo {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($postID: ID!) {
+            updatePost(input: {
+                id: $postID
+                comments: {
+                    create: [{ id: 1, comment: "foo", user: { connect: 999 } }]
+                    delete: [1]
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'postID' => $post->id,
+        ])->assertGraphQLErrorFree();
+
+        $this->assertSame(0, Comment::count());
+    }
+
+    public function testConnectCreatedLaterWithoutTransactionalMutations(): void
+    {
+        config(['lighthouse.transactional_mutations' => false]);
+        $this->schema = self::CONNECT_CREATED_LATER_SCHEMA . self::PLACEHOLDER_QUERY;
+
+        $this->graphQL(self::CONNECT_CREATED_LATER_MUTATION)
+            ->assertGraphQLErrorMessage('Cannot connect non-existing User 1.');
     }
 
     public function testBelongsToExplicitNullHasNoEffect(): void

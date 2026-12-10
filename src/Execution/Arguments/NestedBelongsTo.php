@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use GraphQL\Error\Error;
+use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -31,11 +32,14 @@ class NestedBelongsTo implements ArgResolver
 
         if ($args->has('connect')) {
             $id = $args->arguments['connect']->value;
-            self::assertConnectable(
-                $this->relation->getRelated(),
-                $this->relation->getQualifiedOwnerKeyName(),
-                $id,
-            );
+            Container::getInstance()
+                ->make(PendingConnects::class)
+                ->connect(
+                    relation: $this->relation,
+                    related: $this->relation->getRelated(),
+                    qualifiedKey: $this->relation->getQualifiedOwnerKeyName(),
+                    id: $id,
+                );
             $this->relation->associate($id);
         }
 
@@ -67,7 +71,8 @@ class NestedBelongsTo implements ArgResolver
             ->where($qualifiedKey, $id)
             ->exists();
         if (! $exists) {
-            throw new Error('Cannot connect non-existing ' . class_basename($related) . " {$id}.");
+            $relatedClass = class_basename($related);
+            throw new Error("Cannot connect non-existing {$relatedClass} {$id}.");
         }
     }
 
