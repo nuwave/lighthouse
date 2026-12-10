@@ -1,5 +1,6 @@
 <?php declare(strict_types=1);
 
+use GraphQL\Validator\Rules\DisableIntrospection;
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Cache\Events\CacheMissed;
 use Illuminate\Cache\Events\KeyWritten;
@@ -224,5 +225,28 @@ final class ValidationCachingTest extends TestCase
         $event->assertDispatchedTimes(CacheMissed::class, 2);
         $event->assertDispatchedTimes(CacheHit::class, 0);
         $event->assertDispatchedTimes(KeyWritten::class, 1);
+    }
+
+    public function testChangedSecurityConfigInvalidatesCachedValidation(): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', false);
+        $config->set('lighthouse.validation_cache.enable', true);
+
+        $introspectionQuery = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            __schema {
+                queryType {
+                    name
+                }
+            }
+        }
+        GRAPHQL;
+
+        $this->graphQL($introspectionQuery)->assertGraphQLErrorFree();
+
+        $config->set('lighthouse.security.disable_introspection', DisableIntrospection::ENABLED);
+
+        $this->graphQL($introspectionQuery)->assertGraphQLErrorMessage(DisableIntrospection::introspectionDisabledMessage());
     }
 }

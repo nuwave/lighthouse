@@ -312,10 +312,14 @@ This covers fundamental checks, e.g. queried fields match the schema, variables 
 
 If you want to add custom rules or change which ones are used, you can bind a custom implementation of the interface `Nuwave\Lighthouse\Support\Contracts\ProvidesCacheableValidationRules` through a service provider.
 
+Return rules whose result depends only on the schema and the query from `cacheableValidationRules()`, and all other rules, such as rules that depend on variables or have side effects, from `validationRules()`.
+See [query validation caching](../performance/query-caching.md#query-validation-caching) for when cached results are invalidated.
+
 ```php
+use Nuwave\Lighthouse\Support\Contracts\ProvidesCacheableValidationRules;
 use Nuwave\Lighthouse\Support\Contracts\ProvidesValidationRules;
 
 final class MyCustomRulesProvider implements ProvidesCacheableValidationRules {}
 
-$this->app->bind(ProvidesCacheableValidationRules::class, MyCustomRulesProvider::class);
+$this->app->bind(ProvidesValidationRules::class, MyCustomRulesProvider::class);
 ```
