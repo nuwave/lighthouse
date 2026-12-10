@@ -2,7 +2,11 @@
 
 namespace Tests\Integration\Execution\MutationExecutor;
 
+use GraphQL\Error\Error;
 use GraphQL\Type\Definition\PhpEnumType;
+use Illuminate\Container\Container;
+use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
+use Nuwave\Lighthouse\Execution\TransactionalMutations;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
@@ -154,6 +158,57 @@ final class MorphToTest extends DBTestCase
         ])->assertGraphQLErrorFree();
 
         $this->assertSame(0, AlternateConnection::count());
+    }
+
+    public function testChecksTargetOnTheChildConnectionWhenTheFirstRelationTargetedAnotherConnection(): void
+    {
+        $alternateConnection = factory(AlternateConnection::class)->create();
+        $this->assertInstanceOf(AlternateConnection::class, $alternateConnection);
+
+        $movingAway = factory(Image::class)->make();
+        $this->assertInstanceOf(Image::class, $movingAway);
+        $movingAway->imageable()->associate($alternateConnection);
+        $movingAway->save();
+
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $connectingMissing = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $connectingMissing);
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+
+        $this->expectExceptionObject(new Error('Cannot connect non-existing Task 999.'));
+        $transactionalMutations->execute(
+            mutation: static function () use ($movingAway, $task, $connectingMissing): void {
+                $pendingConnects = Container::getInstance()->make(PendingConnects::class);
+
+                /** @var \Illuminate\Database\Eloquent\Relations\MorphTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $movingAwayImageable */
+                $movingAwayImageable = $movingAway->imageable();
+                $pendingConnects->connect(
+                    relation: $movingAwayImageable,
+                    related: $task,
+                    qualifiedKey: $task->getQualifiedKeyName(),
+                    id: $task->id,
+                );
+                $movingAwayImageable->associate($task);
+                $movingAway->save();
+
+                /** @var \Illuminate\Database\Eloquent\Relations\MorphTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $connectingMissingImageable */
+                $connectingMissingImageable = $connectingMissing->imageable();
+                $missingTask = new Task();
+                $pendingConnects->connect(
+                    relation: $connectingMissingImageable,
+                    related: $missingTask,
+                    qualifiedKey: $missingTask->getQualifiedKeyName(),
+                    id: 999,
+                );
+                $missingTask->id = 999;
+                $connectingMissingImageable->associate($missingTask);
+                $connectingMissing->save();
+            },
+            connectionName: null,
+        );
     }
 
     public function testConnectsMorphTo(): void

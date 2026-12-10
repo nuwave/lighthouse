@@ -185,7 +185,7 @@ class PendingConnects
 
         $morphType = $relation->getMorphType();
         foreach ($storedChildren->get([$foreignKey, $morphType]) as $storedChild) {
-            $related = $relation->createModelByType($storedChild->{$morphType});
+            $related = $this->morphTarget($relation->getChild(), $storedChild->{$morphType});
             // Checked when connected, the rollback cannot undo writes on another connection.
             if ($related->getConnection() !== $this->connection) {
                 continue;
@@ -193,6 +193,20 @@ class PendingConnects
 
             yield [$related, $related->getQualifiedKeyName(), $storedChild->{$foreignKey}];
         }
+    }
+
+    /** Unlike `MorphTo::createModelByType()`, does not inherit the connection of the type the relation was built for. */
+    protected function morphTarget(Model $child, string $morphType): Model
+    {
+        $class = Model::getActualClassNameForMorph($morphType);
+        $related = new $class();
+        assert($related instanceof Model);
+
+        if ($related->getConnectionName() === null) {
+            $related->setConnection($child->getConnectionName());
+        }
+
+        return $related;
     }
 
     /**
