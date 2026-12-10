@@ -4,11 +4,56 @@ namespace Nuwave\Lighthouse\Federation;
 
 use GraphQL\Language\AST\DirectiveNode;
 use GraphQL\Type\Schema;
+use Nuwave\Lighthouse\Federation\Directives\LinkDirective;
 use Nuwave\Lighthouse\Schema\AST\ASTHelper;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 
 class FederationHelper
 {
+    /**
+     * @param  array<int, string>  $supportedDirectives
+     *
+     * @return array<int, string>
+     */
+    public static function importedFederationDirectives(Schema $schema, array $supportedDirectives): array
+    {
+        $importedDirectives = [];
+
+        foreach ($schema->extensionASTNodes as $extension) {
+            foreach (ASTHelper::directiveDefinitions($extension, LinkDirective::NAME) as $directive) {
+                $url = ASTHelper::directiveArgValue($directive, 'url');
+                if (! is_string($url) || ! str_starts_with($url, 'https://specs.apollo.dev/federation/v2')) {
+                    continue;
+                }
+
+                $imports = ASTHelper::directiveArgValue($directive, 'import');
+                if (is_string($imports) || (is_array($imports) && isset($imports['name']))) {
+                    $imports = [$imports];
+                }
+                if (! is_array($imports)) {
+                    continue;
+                }
+
+                foreach ($imports as $import) {
+                    if (is_string($import)) {
+                        $name = $import;
+                    } elseif (is_array($import) && is_string($import['name'] ?? null) && (! isset($import['as']) || $import['as'] === $import['name'])) {
+                        $name = $import['name'];
+                    } else {
+                        continue;
+                    }
+
+                    $directiveName = ltrim($name, '@');
+                    if (in_array($directiveName, $supportedDirectives, true)) {
+                        $importedDirectives[] = $directiveName;
+                    }
+                }
+            }
+        }
+
+        return array_values(array_unique($importedDirectives));
+    }
+
     /** @return array<string> */
     public static function directivesToCompose(Schema $schema): array
     {

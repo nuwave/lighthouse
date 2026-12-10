@@ -35,9 +35,14 @@ class Validator
         $directiveFactory = new DirectiveFactory(
             new FallbackTypeNodeConverter($this->typeRegistry),
         );
+        $registeredDirectives = [];
+        foreach ($schemaConfig->directives ?? [] as $directive) {
+            $registeredDirectives[$directive->name] = true;
+        }
+
         foreach ($this->directiveLocator->definitions() as $directiveDefinition) {
             // TODO consider a solution that feels less hacky
-            if ($directiveDefinition->name->value !== 'deprecated') {
+            if ($directiveDefinition->name->value !== 'deprecated' && ! isset($registeredDirectives[$directiveDefinition->name->value])) {
                 $schemaConfig->directives[] = $directiveFactory->handle($directiveDefinition);
             }
         }
