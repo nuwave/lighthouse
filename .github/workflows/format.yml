@@ -4,8 +4,12 @@ on:
     branches:
       - '*'
 
+concurrency:
+  group: format-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  composer-normalize:
+  format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -20,14 +24,7 @@ jobs:
 
       - run: composer normalize
 
-      - uses: stefanzweifel/git-auto-commit-action@v7
-        with:
-          commit_message: Normalize composer.json
-
-  prettier:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
+      - run: vendor/bin/php-cs-fixer fix
 
       - uses: actions/setup-node@v7
         with:
@@ -43,25 +40,4 @@ jobs:
 
       - uses: stefanzweifel/git-auto-commit-action@v7
         with:
-          commit_message: Prettify docs
-
-  php-cs-fixer:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: 8.5
-          coverage: none
-          extensions: mbstring
-
-      - run: composer install --no-interaction --no-progress
-
-      - run: vendor/bin/php-cs-fixer fix
-
-      - run: git pull
-
-      - uses: stefanzweifel/git-auto-commit-action@v7
-        with:
-          commit_message: Apply php-cs-fixer changes
+          commit_message: Apply formatting

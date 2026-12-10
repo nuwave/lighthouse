@@ -6,6 +6,7 @@ use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
@@ -114,6 +115,67 @@ final class BelongsToTest extends DBTestCase
                 ],
             ],
         ]);
+    }
+
+    public function testConnectNonExisting(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            createTask(input: {
+                name: "foo"
+                user: {
+                    connect: 1
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot connect non-existing User 1.');
+
+        $this->assertSame(0, Task::count());
+    }
+
+    public function testConnectSoftDeleted(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createPost(input: CreatePostInput! @spread): Post! @create
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input CreatePostInput {
+            title: String!
+            task: CreateTaskRelation
+        }
+
+        input CreateTaskRelation {
+            connect: ID
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->delete();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!) {
+            createPost(input: {
+                title: "foo"
+                task: {
+                    connect: $taskID
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+        ])->assertGraphQLErrorMessage("Cannot connect non-existing Task {$task->id}.");
+
+        $this->assertSame(0, Post::count());
     }
 
     public function testBelongsToExplicitNullHasNoEffect(): void

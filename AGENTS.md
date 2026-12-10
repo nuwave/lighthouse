@@ -132,7 +132,8 @@ $user = User::create([
 
 Follow the [PR template](.github/PULL_REQUEST_TEMPLATE.md):
 - Link related issues
-- Add or update tests
+- Add or update tests when behavior changes, in the existing test class of the code under test, at its src path under `tests/Unit` or `tests/Integration`: `tests/Integration/Schema/Directives/UpdateDirectiveTest.php` for `src/Schema/Directives/UpdateDirective.php`.
+  Nested mutation tests go in the class of their relation type in `tests/Integration/Execution/MutationExecutor/`.
 - Document user-facing changes in `/docs`
 - Describe non-docs-only changes in the `## Changelog` section of the PR description
 

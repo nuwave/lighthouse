@@ -15,7 +15,6 @@ use GraphQL\Type\Definition\ScalarType;
 use GraphQL\Type\Definition\UnionType;
 use GraphQL\Type\Schema;
 use GraphQL\Type\SchemaConfig;
-use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Federation\Directives\AuthenticatedDirective;
 use Nuwave\Lighthouse\Federation\Directives\CacheTagDirective;
 use Nuwave\Lighthouse\Federation\Directives\ComposeDirectiveDirective;
@@ -36,7 +35,6 @@ use Nuwave\Lighthouse\Federation\Directives\RequiresDirective;
 use Nuwave\Lighthouse\Federation\Directives\RequiresScopesDirective;
 use Nuwave\Lighthouse\Federation\Directives\ShareableDirective;
 use Nuwave\Lighthouse\Federation\Directives\TagDirective;
-use Nuwave\Lighthouse\Schema\RootType;
 
 class FederationPrinter
 {
@@ -87,8 +85,9 @@ class FederationPrinter
             unset($types[$type]);
         }
 
-        $originalQueryType = Arr::pull($types, RootType::QUERY);
-        assert($originalQueryType instanceof ObjectType);
+        $originalQueryType = $schema->getQueryType();
+        assert($originalQueryType instanceof ObjectType, 'federation always adds fields to the query type');
+        unset($types[$originalQueryType->name]);
 
         $queryFieldsWithoutFederation = array_filter(
             $originalQueryType->getFields(),
@@ -96,7 +95,7 @@ class FederationPrinter
         );
         $newQueryType = $queryFieldsWithoutFederation !== []
             ? new ObjectType([
-                'name' => RootType::QUERY,
+                'name' => $originalQueryType->name,
                 'description' => $originalQueryType->description,
                 'astNode' => $originalQueryType->astNode,
                 'fields' => $queryFieldsWithoutFederation,
@@ -105,12 +104,18 @@ class FederationPrinter
             : null;
         $config->setQuery($newQueryType);
 
-        $mutationType = Arr::pull($types, RootType::MUTATION);
-        assert($mutationType === null || $mutationType instanceof ObjectType);
+        $mutationType = $schema->getMutationType();
+        if ($mutationType !== null) {
+            unset($types[$mutationType->name]);
+        }
+
         $config->setMutation($mutationType);
 
-        $subscriptionType = Arr::pull($types, RootType::SUBSCRIPTION);
-        assert($subscriptionType === null || $subscriptionType instanceof ObjectType);
+        $subscriptionType = $schema->getSubscriptionType();
+        if ($subscriptionType !== null) {
+            unset($types[$subscriptionType->name]);
+        }
+
         $config->setSubscription($subscriptionType);
 
         $config->setTypes($types);
