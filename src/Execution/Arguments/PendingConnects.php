@@ -112,7 +112,9 @@ class PendingConnects
         $children = [];
         foreach ($this->relations as $relation) {
             $child = $relation->getChild();
-            if (! $child->exists) {
+            // A rolled back deletion leaves `exists` false while the row is back.
+            $childKey = $child->getRawOriginal($child->getKeyName());
+            if ($childKey === null) {
                 continue;
             }
 
@@ -121,7 +123,7 @@ class PendingConnects
                 'relation' => $relation,
                 'childKeys' => [],
             ];
-            $children[$group]['childKeys'][] = $child->getRawOriginal($child->getKeyName());
+            $children[$group]['childKeys'][] = $childKey;
         }
 
         return $children;

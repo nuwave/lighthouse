@@ -429,6 +429,45 @@ final class BelongsToTest extends DBTestCase
         );
     }
 
+    public function testConnectFromChildWhoseDeletionRolledBack(): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $transactionalMutations = $this->app->make(TransactionalMutations::class);
+
+        $this->expectExceptionObject(new Error('Cannot connect non-existing User 2.'));
+        $transactionalMutations->execute(
+            mutation: static function () use ($transactionalMutations, $task): void {
+                /** @var \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $user */
+                $user = $task->user();
+                Container::getInstance()
+                    ->make(PendingConnects::class)
+                    ->connect(
+                        relation: $user,
+                        related: $user->getRelated(),
+                        qualifiedKey: $user->getQualifiedOwnerKeyName(),
+                        id: 2,
+                    );
+                $user->associate(2);
+                $task->save();
+
+                try {
+                    $transactionalMutations->execute(
+                        mutation: static function () use ($task): never {
+                            $task->forceDelete();
+
+                            throw new \RuntimeException('Nested mutation failed.');
+                        },
+                        connectionName: null,
+                    );
+                } catch (\RuntimeException) {
+                }
+            },
+            connectionName: null,
+        );
+    }
+
     public function testConnectChecksRightAwayForRelatedOnAnotherConnection(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
