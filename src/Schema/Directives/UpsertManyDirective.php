@@ -50,7 +50,8 @@ GRAPHQL;
     {
         return new UpsertModel(
             new SaveModel($parentRelation),
-            $this->directiveArgValue('identifyingColumns'),
+            identifyingColumns: $this->directiveArgValue('identifyingColumns'),
+            parentRelation: $parentRelation,
         );
     }
 

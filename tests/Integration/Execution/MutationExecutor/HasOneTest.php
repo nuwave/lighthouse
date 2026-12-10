@@ -741,4 +741,130 @@ final class HasOneTest extends DBTestCase
             ],
         ]);
     }
+
+    public function testDeleteHasOneWithoutRelationFailsWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $task = factory(Task::class)->create();
+        $otherTasksPost = factory(Post::class)->create();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!, $postID: ID!) {
+            updateTask(input: {
+                id: $taskID
+                post: {
+                    delete: $postID
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+            'postID' => $otherTasksPost->id,
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksPost->id}.");
+
+        $this->assertNotNull(Post::find($otherTasksPost->id));
+    }
+
+    public function testUpdateHasOneWithoutRelationFailsWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $task = factory(Task::class)->create();
+        $otherTask = factory(Task::class)->create();
+        $otherTasksPost = factory(Post::class)->make();
+        $otherTasksPost->title = 'original';
+        $otherTasksPost->task()->associate($otherTask);
+        $otherTasksPost->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!, $postID: ID!) {
+            updateTask(input: {
+                id: $taskID
+                post: {
+                    update: { id: $postID, title: "hacked" }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+            'postID' => $otherTasksPost->id,
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksPost->id}.");
+
+        $otherTasksPost->refresh();
+        $this->assertSame('original', $otherTasksPost->title);
+        $this->assertSame($otherTask->id, $otherTasksPost->task_id);
+    }
+
+    public function testUpsertHasOneWithoutRelationFailsWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $task = factory(Task::class)->create();
+        $otherTask = factory(Task::class)->create();
+        $otherTasksPost = factory(Post::class)->make();
+        $otherTasksPost->title = 'original';
+        $otherTasksPost->task()->associate($otherTask);
+        $otherTasksPost->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!, $postID: ID!) {
+            updateTask(input: {
+                id: $taskID
+                post: {
+                    upsert: { id: $postID, title: "hacked" }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+            'postID' => $otherTasksPost->id,
+        ])->assertGraphQLErrorMessage("Cannot modify a model that is not related to the given parent: {$otherTasksPost->id}.");
+
+        $otherTasksPost->refresh();
+        $this->assertSame('original', $otherTasksPost->title);
+        $this->assertSame($otherTask->id, $otherTasksPost->task_id);
+    }
+
+    public function testUpdateHasOneWhenScopedToParent(): void
+    {
+        config(['lighthouse.nested_mutations_scope_to_parent' => true]);
+
+        $task = factory(Task::class)->create();
+        $post = factory(Post::class)->make();
+        $post->task()->associate($task);
+        $post->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($taskID: ID!, $postID: ID!) {
+            updateTask(input: {
+                id: $taskID
+                post: {
+                    update: { id: $postID, title: "updated" }
+                }
+            }) {
+                post {
+                    title
+                }
+            }
+        }
+        GRAPHQL, [
+            'taskID' => $task->id,
+            'postID' => $post->id,
+        ])->assertExactJson([
+            'data' => [
+                'updateTask' => [
+                    'post' => [
+                        'title' => 'updated',
+                    ],
+                ],
+            ],
+        ]);
+    }
 }
