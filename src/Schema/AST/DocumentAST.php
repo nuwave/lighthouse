@@ -35,8 +35,8 @@ use Nuwave\Lighthouse\Support\Utils;
  *     Subscription?: string,
  * }
  * @phpstan-type SerializableDocumentAST array{
- *     types: array<int, array<string, mixed>>,
- *     directives: array<int, array<string, mixed>>,
+ *     types: array<string, array<string, mixed>>,
+ *     directives: array<string, array<string, mixed>>,
  *     classNameToObjectTypeName: ClassNameToObjectTypeName,
  *     schemaExtensions: array<int, array<string, mixed>>,
  *     rootTypes?: RootTypes,
@@ -270,14 +270,35 @@ class DocumentAST implements Arrayable
     public function toArray(): array
     {
         return [
-            // @phpstan-ignore-next-line Before serialization, those are arrays
-            self::TYPES => array_map([AST::class, 'toArray'], $this->types),
-            // @phpstan-ignore-next-line Before serialization, those are arrays
-            self::DIRECTIVES => array_map([AST::class, 'toArray'], $this->directives),
+            self::TYPES => array_map([AST::class, 'toArray'], self::nodesToArray($this->types)),
+            self::DIRECTIVES => array_map([AST::class, 'toArray'], self::nodesToArray($this->directives)),
             self::CLASS_NAME_TO_OBJECT_TYPE_NAME => $this->classNameToObjectTypeNames,
             self::SCHEMA_EXTENSIONS => array_map([AST::class, 'toArray'], $this->schemaExtensions),
             self::HASH => $this->hash,
         ] + ($this->rootTypes === self::DEFAULT_ROOT_TYPES ? [] : [self::ROOT_TYPES => $this->rootTypes]);
+    }
+
+    /**
+     * Types and directives restored through fromArray() are a lazy NodeList, they must be unrolled to be serialized again.
+     *
+     * @template TNode of \GraphQL\Language\AST\Node
+     *
+     * @param  NodeList<TNode>|array<string, TNode>  $nodes
+     *
+     * @return array<string, TNode>
+     */
+    protected static function nodesToArray(NodeList|array $nodes): array
+    {
+        if ($nodes instanceof NodeList) {
+            $array = [];
+            foreach ($nodes as $name => $node) {
+                $array[$name] = $node;
+            }
+
+            return $array;
+        }
+
+        return $nodes;
     }
 
     /**
