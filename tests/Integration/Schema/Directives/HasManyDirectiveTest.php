@@ -1777,8 +1777,7 @@ final class HasManyDirectiveTest extends DBTestCase
             $task->save();
         }
 
-        $queryCount = 0;
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -1806,7 +1805,7 @@ final class HasManyDirectiveTest extends DBTestCase
             ],
         ]);
 
-        $this->assertSame(2, $queryCount);
+        $this->assertQueryCountMatches(2);
     }
 
     public function testAppliesFieldFilterWhenAliasesSpellOutItsParentTypeAndField(): void

@@ -548,8 +548,7 @@ final class WithDirectiveTest extends DBTestCase
             $task->save();
         }
 
-        $queryCount = 0;
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -562,7 +561,7 @@ final class WithDirectiveTest extends DBTestCase
         }
         GRAPHQL)->assertJsonCount(2, 'data.users');
 
-        $this->assertSame(2, $queryCount);
+        $this->assertQueryCountMatches(2);
     }
 
     public function testAppliesScopesWhenADeniedFieldLoadsTheSameRelation(): void
