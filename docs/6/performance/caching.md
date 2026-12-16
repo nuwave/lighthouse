@@ -22,6 +22,7 @@ type Query {
 
 You can limit the cache to the authenticated user making the request by marking it as private.
 This makes sense for data that is specific to a certain user.
+Private cache entries are keyed by the class and the auth identifier of the user, so users of the same class must have unique identifiers across guards.
 
 ```graphql
 type Query {

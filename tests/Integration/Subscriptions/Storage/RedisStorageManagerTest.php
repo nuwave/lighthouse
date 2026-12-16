@@ -9,6 +9,7 @@ use Nuwave\Lighthouse\Subscriptions\Subscriber;
 use Tests\EnablesSubscriptionServiceProvider;
 use Tests\TestCase;
 use Tests\TestsRedis;
+use Tests\Utils\Subscriptions\Gadget;
 
 final class RedisStorageManagerTest extends TestCase
 {
@@ -108,6 +109,29 @@ final class RedisStorageManagerTest extends TestCase
         $createdSubscriber = $storage->subscribersByTopic('TASK_CREATED')->first();
         $this->assertNotNull($createdSubscriber);
         $this->assertSame('1234.1234', $createdSubscriber->socket_id);
+    }
+
+    public function testSubscriberByChannelRejectsPlantedObject(): void
+    {
+        Redis::set('graphql.subscriber.planted', serialize(new Gadget()));
+
+        $storage = $this->app->make(RedisStorageManager::class);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage(Gadget::class);
+        $storage->subscriberByChannel('planted');
+    }
+
+    public function testSubscribersByTopicRejectsPlantedObject(): void
+    {
+        Redis::sadd('graphql.topic.TASK_CREATED', 'planted');
+        Redis::set('graphql.subscriber.planted', serialize(new Gadget()));
+
+        $storage = $this->app->make(RedisStorageManager::class);
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage(Gadget::class);
+        $storage->subscribersByTopic('TASK_CREATED');
     }
 
     /** @param  array<string, mixed>  $headers */

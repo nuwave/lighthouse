@@ -38,6 +38,30 @@ Unless you delete a subscription, it will continue to broadcast events after the
 The easiest way to expire subscriptions automatically is to use the env `LIGHTHOUSE_SUBSCRIPTION_STORAGE_TTL` to set an expiration time in seconds (e.g.
 `LIGHTHOUSE_SUBSCRIPTION_STORAGE_TTL=3600` to expire in one hour).
 
+## Serializable Classes
+
+Lighthouse stores subscribers and their context with PHP serialization.
+When it reads them back, it only instantiates allowed classes.
+This keeps anyone who can write to the storage, for example through an exposed Redis, from injecting arbitrary PHP objects.
+Still require authentication for Redis and allow access only from your application.
+
+Lighthouse always allows its own subscriber, references to Eloquent models and PHP enums.
+Add the classes of other objects your subscribers carry to `serializable_classes` in `lighthouse.php`.
+Such objects are custom scalar values in arguments, request attributes and users that are not Eloquent models:
+
+```php
+'serializable_classes' => [
+    Illuminate\Support\Carbon::class,
+    App\Money::class,
+],
+```
+
+Reading an object of another class in the arguments, the request attributes or the user throws an exception that names the class.
+Lighthouse does not check inside allowed objects, so also add the classes of objects they hold.
+
+With the cache storage, Laravel's cache reads the subscriber, and this option only covers its context.
+Restrict the cache through `serializable_classes` in `config/cache.php`, listing `Nuwave\Lighthouse\Subscriptions\Subscriber`, `Illuminate\Support\Collection` for topics and the classes of objects in subscription arguments.
+
 ## Encrypted Subscriptions
 
 Lighthouse supports encrypted subscriptions for the drivers Pusher and Echo.
