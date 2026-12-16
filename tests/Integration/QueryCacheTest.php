@@ -11,6 +11,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Nuwave\Lighthouse\Cache\QueryCache;
+use Nuwave\Lighthouse\GraphQL;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 use Tests\Utils\Queries\Foo;
 
@@ -178,6 +180,38 @@ final class QueryCacheTest extends TestCase
             ],
         ]);
         $filesystem->assertExists($expectedFilePath);
+    }
+
+    #[DataProvider('opcacheModes')]
+    public function testRejectsHashThatIsNotSha256(string $mode): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $filesystem->makeDirectory('lighthouse-query-');
+        $filesystem->put('victim.php', '<?php return "not an array";');
+
+        $graphQL = $this->app->make(GraphQL::class);
+
+        try {
+            $graphQL->parse(query: '{ foo }', hash: '/../victim');
+            $this->fail('Expected an InvalidArgumentException.');
+        } catch (\InvalidArgumentException $invalidArgumentException) {
+            $this->assertSame('Expected the query hash to be 64 lowercase hex characters, got: /../victim.', $invalidArgumentException->getMessage());
+        }
+
+        $filesystem->assertExists('victim.php');
+    }
+
+    /** @return iterable<array{string}> */
+    public static function opcacheModes(): iterable
+    {
+        yield ['opcache'];
+        yield ['hybrid'];
     }
 
     public function testModeHybrid(): void

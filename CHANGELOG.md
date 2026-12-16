@@ -7,6 +7,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.77.2
+
+### Security
+
+- Reject persisted query hashes that are not 64 lowercase hex characters, preventing path traversal through the OPcache query cache https://github.com/nuwave/lighthouse/security/advisories/GHSA-qm84-hrrq-w4wf
+  - `GraphQL::parse()` in `opcache` and `hybrid` mode throws `InvalidArgumentException` for a hash that is not lowercase sha256 hex
+
 ## v6.77.1
 
 ### Fixed

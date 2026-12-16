@@ -320,11 +320,20 @@ class GraphQL
             throw new Error(message: 'PersistedQueryNotSupported', extensions: ['code' => 'PERSISTED_QUERY_NOT_SUPPORTED']);
         }
 
+        if (! QueryCache::isSha256Hash($sha256hash)) {
+            throw $this->persistedQueryNotFound();
+        }
+
         return $this->queryCache->fromCacheOrParse(
             hash: $sha256hash,
-            // https://github.com/apollographql/apollo-server/blob/37a5c862261806817a1d71852c4e1d9cdb59eab2/packages/apollo-server-errors/src/index.ts#L230-L239
-            parse: fn () => throw new Error(message: 'PersistedQueryNotFound', extensions: ['code' => 'PERSISTED_QUERY_NOT_FOUND']),
+            parse: fn () => throw $this->persistedQueryNotFound(),
         );
+    }
+
+    protected function persistedQueryNotFound(): Error
+    {
+        // https://github.com/apollographql/apollo-server/blob/37a5c862261806817a1d71852c4e1d9cdb59eab2/packages/apollo-server-errors/src/index.ts#L230-L239
+        return new Error(message: 'PersistedQueryNotFound', extensions: ['code' => 'PERSISTED_QUERY_NOT_FOUND']);
     }
 
     /** @return ErrorsHandler */
