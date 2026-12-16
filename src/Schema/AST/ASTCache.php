@@ -19,18 +19,14 @@ use function Safe\ini_get;
 class ASTCache
 {
     /**
-     * Schema cache file contents, kept for the lifetime of the PHP process when OPcache is not enabled.
-     *
-     * Long-running workers such as Laravel Octane resolve a fresh ASTBuilder for each request.
-     * Without OPcache, requiring the cache file each time would compile it and allocate the whole array again, see https://github.com/nuwave/lighthouse/issues/2436.
-     * With OPcache, requiring it returns the immutable array from shared memory without copying it.
+     * Kept across Octane requests while OPcache is off, see https://github.com/nuwave/lighthouse/issues/2436.
      *
      * @var array<string, array{
      *     fingerprint: string,
      *     astArray: array<mixed>,
      * }>
      */
-    protected static array $loaded = [];
+    protected static array $loadedCacheFiles = [];
 
     protected bool $enable;
 
@@ -65,13 +61,13 @@ class ASTCache
         $contents = /** @lang PHP */ "<?php return {$variable};";
 
         Utils::atomicPut(filesystem: $this->filesystem, path: $this->path(), contents: $contents);
-        unset(static::$loaded[$this->path()]);
+        unset(static::$loadedCacheFiles[$this->path()]);
     }
 
     public function clear(): void
     {
         $this->filesystem->delete($this->path());
-        unset(static::$loaded[$this->path()]);
+        unset(static::$loadedCacheFiles[$this->path()]);
     }
 
     /** @param  callable(): DocumentAST  $build */
@@ -90,11 +86,7 @@ class ASTCache
         return $documentAST;
     }
 
-    /**
-     * Load the cache file contents, reusing them from memory while the file is unchanged.
-     *
-     * @return array<mixed>|null
-     */
+    /** @return array<mixed>|null */
     protected function load(string $path): ?array
     {
         if ($this->opcacheEnabled()) {
@@ -103,24 +95,24 @@ class ASTCache
 
         $fingerprint = $this->fingerprint($path);
         if ($fingerprint === null) {
-            unset(static::$loaded[$path]);
+            unset(static::$loadedCacheFiles[$path]);
 
             return null;
         }
 
-        $loaded = static::$loaded[$path] ?? null;
-        if ($loaded !== null && $loaded['fingerprint'] === $fingerprint) {
-            return $loaded['astArray'];
+        $loadedCacheFile = static::$loadedCacheFiles[$path] ?? null;
+        if ($loadedCacheFile !== null && $loadedCacheFile['fingerprint'] === $fingerprint) {
+            return $loadedCacheFile['astArray'];
         }
 
         $astArray = Utils::requireArrayOrForget($this->filesystem, $path);
         if ($astArray === null) {
-            unset(static::$loaded[$path]);
+            unset(static::$loadedCacheFiles[$path]);
 
             return null;
         }
 
-        static::$loaded[$path] = [
+        static::$loadedCacheFiles[$path] = [
             'fingerprint' => $fingerprint,
             'astArray' => $astArray,
         ];
@@ -130,16 +122,17 @@ class ASTCache
 
     protected function opcacheEnabled(): bool
     {
+        $enableSetting = PHP_SAPI === 'cli' ? 'opcache.enable_cli' : 'opcache.enable';
+
         return extension_loaded('Zend OPcache')
-            && filter_var(ini_get(PHP_SAPI === 'cli' ? 'opcache.enable_cli' : 'opcache.enable'), FILTER_VALIDATE_BOOLEAN);
+            && filter_var(ini_get($enableSetting), FILTER_VALIDATE_BOOLEAN);
     }
 
     /** Identifies a version of the cache file without reading it, null if it does not exist. */
     protected function fingerprint(string $path): ?string
     {
-        clearstatcache(true, $path);
+        clearstatcache(clear_realpath_cache: true, filename: $path);
 
-        // A missing file returns null below, so its warning is noise
         $stat = @stat($path);
         if ($stat === false) {
             return null;

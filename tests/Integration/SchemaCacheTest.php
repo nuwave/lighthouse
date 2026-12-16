@@ -132,7 +132,7 @@ final class SchemaCacheTest extends TestCase
         $this->assertArrayNotHasKey('Bar', $this->freshDocumentAST()->types);
 
         // Simulates running `php artisan lighthouse:cache` in another process
-        $changed = DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
+        $changedDocumentAST = DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
         type Query {
             foo: Int
         }
@@ -141,7 +141,7 @@ final class SchemaCacheTest extends TestCase
             baz: Int
         }
         GRAPHQL);
-        $variable = var_export($changed->toArray(), true);
+        $variable = var_export(value: $changedDocumentAST->toArray(), return: true);
         Utils::atomicPut(
             filesystem: $this->app->make(Filesystem::class),
             path: $this->schemaCachePath(),
