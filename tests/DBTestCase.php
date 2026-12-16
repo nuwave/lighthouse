@@ -64,11 +64,4 @@ abstract class DBTestCase extends TestCase
             'unix_socket' => env('LIGHTHOUSE_TEST_DB_UNIX_SOCKET', null),
         ];
     }
-
-    protected function countQueries(?int &$count): void
-    {
-        DB::listen(static function () use (&$count): void {
-            ++$count;
-        });
-    }
 }
