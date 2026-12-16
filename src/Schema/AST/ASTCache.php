@@ -25,7 +25,10 @@ class ASTCache
      * Without OPcache, requiring the cache file each time would compile it and allocate the whole array again, see https://github.com/nuwave/lighthouse/issues/2436.
      * With OPcache, requiring it returns the immutable array from shared memory without copying it.
      *
-     * @var array<string, array{fingerprint: string, astArray: array<mixed>}>
+     * @var array<string, array{
+     *     fingerprint: string,
+     *     astArray: array<mixed>,
+     * }>
      */
     protected static array $loaded = [];
 
