@@ -48,12 +48,16 @@ class ContextSerializer implements SerializesContext
         ] = Utils::unserializeAllowing($context, [ModelIdentifier::class]);
 
         if ($rawUser instanceof ModelIdentifier) {
+            // Laravel 13 may store a morph alias in $class
+            $userClass = method_exists($rawUser, 'getClass') // @phpstan-ignore function.alreadyNarrowedType (depends on the used Laravel version)
+                ? $rawUser->getClass()
+                : $rawUser->class;
             if (
-                $rawUser->class === null
-                || ! is_a($rawUser->class, Model::class, true)
+                $userClass === null
+                || ! is_a($userClass, Model::class, true)
                 || $rawUser->collectionClass !== null
             ) {
-                throw new \UnexpectedValueException("Expected the serialized user to identify a single Eloquent model, got: {$rawUser->class}.");
+                throw new \UnexpectedValueException("Expected the serialized user to identify a single Eloquent model, got: {$userClass}.");
             }
         }
 
