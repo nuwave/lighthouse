@@ -180,7 +180,10 @@ final class AllDirectiveTest extends DBTestCase
 
     public function testSpecifyCustomBuilder(): void
     {
-        factory(User::class, 2)->create();
+        $firstUser = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $firstUser);
+        $secondUser = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $secondUser);
 
         $this->schema = /** @lang GraphQL */ <<<GRAPHQL
         type User {
@@ -204,10 +207,10 @@ final class AllDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $secondUser->id,
                     ],
                     [
-                        'id' => '1',
+                        'id' => (string) $firstUser->id,
                     ],
                 ],
             ],
@@ -219,8 +222,11 @@ final class AllDirectiveTest extends DBTestCase
         $user = factory(User::class)->create();
         $this->assertInstanceOf(User::class, $user);
 
-        $posts = factory(Post::class, 2)->make();
-        $user->posts()->saveMany($posts);
+        $firstPost = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $firstPost);
+        $secondPost = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $secondPost);
+        $user->posts()->saveMany([$firstPost, $secondPost]);
 
         $this->schema = /** @lang GraphQL */ <<<GRAPHQL
         type Post {
@@ -251,10 +257,10 @@ final class AllDirectiveTest extends DBTestCase
                 'user' => [
                     'posts' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $secondPost->id,
                         ],
                         [
-                            'id' => '1',
+                            'id' => (string) $firstPost->id,
                         ],
                     ],
                 ],

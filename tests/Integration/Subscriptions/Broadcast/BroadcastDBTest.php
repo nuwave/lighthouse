@@ -78,9 +78,11 @@ final class BroadcastDBTest extends DBTestCase
             }
         GRAPHQL);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $task = Task::query()->sole();
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
             mutation {
-                updateTask(id: 1, name: "New name") {
+                updateTask(id: {$task->id}, name: "New name") {
                     name
                 }
             }

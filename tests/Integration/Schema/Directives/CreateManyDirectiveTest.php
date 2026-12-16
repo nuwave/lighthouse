@@ -3,6 +3,7 @@
 namespace Tests\Integration\Schema\Directives;
 
 use Tests\DBTestCase;
+use Tests\Utils\Models\Company;
 
 final class CreateManyDirectiveTest extends DBTestCase
 {
@@ -23,7 +24,7 @@ final class CreateManyDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createCompanies(inputs: [
                 {
@@ -37,15 +38,20 @@ final class CreateManyDirectiveTest extends DBTestCase
                 name
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $foo = Company::query()->where('name', 'foo')->sole();
+        $bar = Company::query()->where('name', 'bar')->sole();
+
+        $response->assertJson([
             'data' => [
                 'createCompanies' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $foo->id,
                         'name' => 'foo',
                     ],
                     [
-                        'id' => '2',
+                        'id' => (string) $bar->id,
                         'name' => 'bar',
                     ],
                 ],

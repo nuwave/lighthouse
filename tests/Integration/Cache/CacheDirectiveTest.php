@@ -476,7 +476,7 @@ final class CacheDirectiveTest extends DBTestCase
             $post->save();
         });
 
-        $tags = ['lighthouse:User:1', 'lighthouse:User:1:posts'];
+        $tags = ["lighthouse:User:{$user->id}", "lighthouse:User:{$user->id}:posts"];
 
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type Post {

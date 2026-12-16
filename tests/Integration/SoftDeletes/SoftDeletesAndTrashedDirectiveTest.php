@@ -118,9 +118,9 @@ final class SoftDeletesAndTrashedDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
-            task(id: 1, trashed: ONLY) {
+            task(id: {$taskToRemove->id}, trashed: ONLY) {
                 id
             }
         }
@@ -132,9 +132,9 @@ final class SoftDeletesAndTrashedDirectiveTest extends DBTestCase
             ],
         ]);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
-            task(id: 1, trashed: WITH) {
+            task(id: {$taskToRemove->id}, trashed: WITH) {
                 id
             }
         }
@@ -146,9 +146,9 @@ final class SoftDeletesAndTrashedDirectiveTest extends DBTestCase
             ],
         ]);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
-            task(id: 1, trashed: WITHOUT) {
+            task(id: {$taskToRemove->id}, trashed: WITHOUT) {
                 id
             }
         }
@@ -158,9 +158,9 @@ final class SoftDeletesAndTrashedDirectiveTest extends DBTestCase
             ],
         ]);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
-            task(id: 1) {
+            task(id: {$taskToRemove->id}) {
                 id
             }
         }
@@ -319,9 +319,9 @@ final class SoftDeletesAndTrashedDirectiveTest extends DBTestCase
             ],
         ]);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
-            user(id: 1) {
+            user(id: {$user->id}) {
                 tasks(trashed: ONLY) {
                     id
                 }
@@ -382,9 +382,9 @@ final class SoftDeletesAndTrashedDirectiveTest extends DBTestCase
             ->assertJsonCount(2, 'data.usersPaginated.data.0.tasksSimple');
 
         $this
-            ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            ->graphQL(/** @lang GraphQL */ <<<GRAPHQL
             {
-                user(id: 1) {
+                user(id: {$user->id}) {
                     tasksWith: tasks(trashed: WITH) {
                         id
                     }

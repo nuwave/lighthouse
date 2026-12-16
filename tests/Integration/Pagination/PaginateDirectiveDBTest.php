@@ -62,7 +62,9 @@ final class PaginateDirectiveDBTest extends DBTestCase
 
     public function testSpecifyCustomBuilder(): void
     {
-        factory(User::class, 2)->create();
+        factory(User::class)->create();
+        $secondUser = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $secondUser);
 
         $this->schema = /** @lang GraphQL */ <<<GRAPHQL
         type User {
@@ -88,7 +90,7 @@ GRAPHQL;
                 'users' => [
                     'data' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $secondUser->id,
                         ],
                     ],
                 ],

@@ -22,7 +22,7 @@ final class HasManyThroughDirectiveTest extends DBTestCase
         }
 
         type Query {
-            task: Task! @first
+            task(id: ID! @eq): Task! @find
         }
         GRAPHQL;
 
@@ -46,9 +46,9 @@ final class HasManyThroughDirectiveTest extends DBTestCase
             $comment->save();
         }
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
-            task {
+            task(id: {$task->id}) {
                 postComments {
                     id
                 }

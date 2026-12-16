@@ -39,7 +39,7 @@ final class HasOneDirectiveTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL)->assertSimilarJson([
             'data' => [
                 'tasks' => [
                     [
