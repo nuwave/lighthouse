@@ -6,6 +6,7 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Database\Eloquent\MassAssignmentException;
 use Tests\Constants;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Company;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
 
@@ -24,17 +25,21 @@ final class CreateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createCompany(name: "foo") {
                 id
                 name
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $company = Company::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createCompany' => [
-                    'id' => '1',
+                    'id' => (string) $company->id,
                     'name' => 'foo',
                 ],
             ],
@@ -58,7 +63,7 @@ final class CreateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createCompany(input: {
                 name: "foo"
@@ -67,10 +72,14 @@ final class CreateDirectiveTest extends DBTestCase
                 name
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $company = Company::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createCompany' => [
-                    'id' => '1',
+                    'id' => (string) $company->id,
                     'name' => 'foo',
                 ],
             ],
@@ -543,7 +552,7 @@ final class CreateDirectiveTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL)->assertSimilarJson([
             'data' => [
                 'createUser' => [
                     'name' => 'foo',
@@ -615,7 +624,7 @@ final class CreateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createPost(input: {
                 title: "My post"
@@ -631,12 +640,16 @@ final class CreateDirectiveTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createPost' => [
                     'title' => 'My post',
                     'task' => [
-                        'id' => '1',
+                        'id' => (string) $task->id,
                         'name' => 'New Task',
                     ],
                 ],

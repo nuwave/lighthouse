@@ -15,6 +15,7 @@ use Tests\Utils\Models\Comment;
 use Tests\Utils\Models\Location;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
+use Tests\Utils\Models\RoleUserPivot;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
 use Tests\Utils\Policies\UserPolicy;
@@ -503,6 +504,8 @@ final class HasManyDirectiveTest extends DBTestCase
 
         $this->assertCount(3, $user->roles);
 
+        $pivots = RoleUserPivot::query()->orderBy('id')->get();
+
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
             query {
@@ -524,17 +527,17 @@ final class HasManyDirectiveTest extends DBTestCase
                             'roles' => [
                                 'data' => [
                                     [
-                                        'id' => 1,
+                                        'id' => $pivots[0]->id,
                                         'user_id' => $user->id,
                                         'role_id' => $roles[0]->id,
                                     ],
                                     [
-                                        'id' => 2,
+                                        'id' => $pivots[1]->id,
                                         'user_id' => $user->id,
                                         'role_id' => $roles[1]->id,
                                     ],
                                     [
-                                        'id' => 3,
+                                        'id' => $pivots[2]->id,
                                         'user_id' => $user->id,
                                         'role_id' => $roles[2]->id,
                                     ],
@@ -545,17 +548,17 @@ final class HasManyDirectiveTest extends DBTestCase
                             'roles' => [
                                 'data' => [
                                     [
-                                        'id' => 1,
+                                        'id' => $pivots[0]->id,
                                         'user_id' => $user->id,
                                         'role_id' => $roles[0]->id,
                                     ],
                                     [
-                                        'id' => 2,
+                                        'id' => $pivots[1]->id,
                                         'user_id' => $user->id,
                                         'role_id' => $roles[1]->id,
                                     ],
                                     [
-                                        'id' => 3,
+                                        'id' => $pivots[2]->id,
                                         'user_id' => $user->id,
                                         'role_id' => $roles[2]->id,
                                     ],
@@ -1237,22 +1240,22 @@ final class HasManyDirectiveTest extends DBTestCase
             'data' => [
                 'posts' => [
                     [
-                        'id' => 1,
+                        'id' => $post1->id,
                         'parent' => null,
                     ],
                     [
-                        'id' => 2,
+                        'id' => $post2->id,
                         'parent' => [
-                            'id' => 1,
+                            'id' => $post1->id,
                             'parent' => null,
                         ],
                     ],
                     [
-                        'id' => 3,
+                        'id' => $post3->id,
                         'parent' => [
-                            'id' => 2,
+                            'id' => $post2->id,
                             'parent' => [
-                                'id' => 1,
+                                'id' => $post1->id,
                             ],
                         ],
                     ],
@@ -1586,7 +1589,7 @@ final class HasManyDirectiveTest extends DBTestCase
             $task->save();
         }
 
-        $this->graphQL($query)->assertExactJson([
+        $this->graphQL($query)->assertSimilarJson([
             'data' => [
                 'user' => [
                     'tasksLoaded' => true,

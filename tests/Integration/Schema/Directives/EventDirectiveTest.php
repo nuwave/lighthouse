@@ -5,6 +5,7 @@ namespace Tests\Integration\Schema\Directives;
 use Illuminate\Support\Facades\Event;
 use Tests\DBTestCase;
 use Tests\Integration\Schema\Directives\Fixtures\CompanyWasCreatedEvent;
+use Tests\Utils\Models\Company;
 
 final class EventDirectiveTest extends DBTestCase
 {
@@ -26,23 +27,27 @@ final class EventDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createCompany(name: "foo") {
                 id
                 name
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $company = Company::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createCompany' => [
-                    'id' => '1',
+                    'id' => (string) $company->id,
                     'name' => 'foo',
                 ],
             ],
         ]);
 
-        Event::assertDispatched(CompanyWasCreatedEvent::class, static fn ($event): bool => $event->company->id === 1
+        Event::assertDispatched(CompanyWasCreatedEvent::class, static fn ($event): bool => $event->company->id === $company->id
             && $event->company->name === 'foo');
     }
 }

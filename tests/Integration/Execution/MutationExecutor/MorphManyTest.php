@@ -85,7 +85,7 @@ final class MorphManyTest extends DBTestCase
 
     public function testCreateWithNewMorphMany(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -102,10 +102,14 @@ final class MorphManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [
                         [
@@ -119,7 +123,7 @@ final class MorphManyTest extends DBTestCase
 
     public function testCreateWithUpsertMorphMany(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -137,10 +141,14 @@ final class MorphManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [
                         [
@@ -192,7 +200,7 @@ final class MorphManyTest extends DBTestCase
 
     public function testUpsertMorphManyWithoutId(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 name: "foo"
@@ -210,14 +218,19 @@ final class MorphManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+        $image = Image::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [
                         [
-                            'id' => 1,
+                            'id' => $image->id,
                             'url' => 'foo',
                         ],
                     ],
@@ -228,12 +241,13 @@ final class MorphManyTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateTask(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 images: {
                     create: null
@@ -269,12 +283,13 @@ final class MorphManyTest extends DBTestCase
     #[DataProvider('existingModelMutations')]
     public function testUpdateWithNewMorphMany(string $action): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 images: {
                     create: [{
@@ -293,7 +308,7 @@ final class MorphManyTest extends DBTestCase
         )->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [
                         [
@@ -312,19 +327,18 @@ final class MorphManyTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->images()
-            ->save(
-                factory(Image::class)->create(),
-            );
+        $image = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->images()->save($image);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 images: {
                     update: [{
-                        id: 1
+                        id: {$image->id}
                         url: "foo"
                     }]
                 }
@@ -340,7 +354,7 @@ final class MorphManyTest extends DBTestCase
         )->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [
                         [
@@ -359,19 +373,18 @@ final class MorphManyTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->images()
-            ->save(
-                factory(Image::class)->create(),
-            );
+        $image = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->images()->save($image);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 images: {
                     upsert: [{
-                        id: 1
+                        id: {$image->id}
                         url: "foo"
                     }]
                 }
@@ -386,7 +399,7 @@ final class MorphManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [
                         [
@@ -405,18 +418,17 @@ final class MorphManyTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->images()
-            ->save(
-                factory(Image::class)->create(),
-            );
+        $image = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->images()->save($image);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 images: {
-                    delete: [1]
+                    delete: [{$image->id}]
                 }
             }) {
                 id
@@ -429,7 +441,7 @@ final class MorphManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'images' => [],
                 ],

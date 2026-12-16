@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\SoftDeletes;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Nuwave\Lighthouse\SoftDeletes\ForceDeleteDirective;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Task;
@@ -12,7 +13,8 @@ final class ForceDeleteDirectiveTest extends DBTestCase
 {
     public function testForceDeletesTaskAndReturnsIt(): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
         type Task {
@@ -24,16 +26,16 @@ final class ForceDeleteDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            forceDeleteTask(id: 1) {
+            forceDeleteTask(id: {$task->id}) {
                 id
             }
         }
         GRAPHQL)->assertJson([
             'data' => [
                 'forceDeleteTask' => [
-                    'id' => 1,
+                    'id' => $task->id,
                 ],
             ],
         ]);
@@ -56,16 +58,16 @@ final class ForceDeleteDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            forceDeleteTask(id: 1) {
+            forceDeleteTask(id: {$task->id}) {
                 id
             }
         }
         GRAPHQL)->assertJson([
             'data' => [
                 'forceDeleteTask' => [
-                    'id' => 1,
+                    'id' => $task->id,
                 ],
             ],
         ]);
@@ -75,7 +77,8 @@ final class ForceDeleteDirectiveTest extends DBTestCase
 
     public function testForceDeletesMultipleTasksAndReturnsThem(): void
     {
-        factory(Task::class, 2)->create();
+        $tasks = factory(Task::class, 2)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $tasks);
 
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
         type Task {
@@ -88,9 +91,9 @@ final class ForceDeleteDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            forceDeleteTasks(id: [1, 2]) {
+            forceDeleteTasks(id: [{$tasks[0]->getKey()}, {$tasks[1]->getKey()}]) {
                 name
             }
         }
@@ -123,9 +126,9 @@ final class ForceDeleteDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            forceDeleteTasks(id: 1) {
+            forceDeleteTasks(id: {$task->id}) {
                 name
             }
         }
@@ -160,9 +163,9 @@ final class ForceDeleteDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            forceDeleteTasks(id: 1, trashed: WITH) {
+            forceDeleteTasks(id: {$task->id}, trashed: WITH) {
                 name
             }
         }

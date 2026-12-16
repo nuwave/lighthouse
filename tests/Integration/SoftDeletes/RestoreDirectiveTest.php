@@ -28,16 +28,16 @@ final class RestoreDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            restoreTask(id: 1) {
+            restoreTask(id: {$task->id}) {
                 id
             }
         }
         GRAPHQL)->assertJson([
             'data' => [
                 'restoreTask' => [
-                    'id' => 1,
+                    'id' => $task->id,
                 ],
             ],
         ]);
@@ -66,9 +66,9 @@ final class RestoreDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            restoreTasks(id: [1, 2]) {
+            restoreTasks(id: [{$tasks[0]->id}, {$tasks[1]->id}]) {
                 name
             }
         }
@@ -103,9 +103,9 @@ final class RestoreDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
-            restoreTasks(id: 1) {
+            restoreTasks(id: {$task->id}) {
                 name
             }
         }
