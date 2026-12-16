@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.78.1
+
+### Fixed
+
+- Support `webonyx/graphql-php` 15.53 in the federation schema printer https://github.com/nuwave/lighthouse/pull/2849
+
 ## v6.78.0
 
 ### Security
