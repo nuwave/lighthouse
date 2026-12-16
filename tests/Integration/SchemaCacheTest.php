@@ -106,7 +106,7 @@ final class SchemaCacheTest extends TestCase
     public function testReusesLoadedCacheFileWhileUnchanged(): void
     {
         if ($this->opcacheEnabled()) {
-            $this->markTestSkipped('Covers the in-memory copy kept without OPcache.');
+            $this->markTestSkipped('Requires OPcache to be disabled, e.g. run with -d opcache.enable_cli=0.');
         }
 
         $this->assertCacheFileRequiredTimes(1);

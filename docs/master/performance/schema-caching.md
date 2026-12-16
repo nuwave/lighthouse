@@ -17,8 +17,8 @@ In order to prevent errors, use a deployment method that atomically updates both
 
 ## Long-running processes
 
-In a long-running process such as [Laravel Octane](https://laravel.com/docs/octane), Lighthouse keeps the contents of the schema cache file in memory and reuses them for subsequent requests until the file changes, as long as OPcache is not enabled for the worker.
-Enable [OPcache](server-configuration.md#opcache) for the worker processes, so the cached schema is stored once in shared memory instead of in each worker's own memory.
+In a long-running process such as [Laravel Octane](https://laravel.com/docs/octane), enable [OPcache](server-configuration.md#opcache) for the worker processes, so all workers share one copy of the cached schema.
+Without OPcache, each worker keeps its own copy of the schema cache file contents in memory and reloads it when the file changes.
 
 ## Development
 
