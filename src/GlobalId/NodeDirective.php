@@ -101,7 +101,8 @@ GRAPHQL;
                 ),
             );
 
-            $queryType = $documentAST->types[RootType::QUERY];
+            $queryTypeName = $documentAST->rootTypes[RootType::QUERY];
+            $queryType = $documentAST->types[$queryTypeName];
             assert($queryType instanceof ObjectTypeDefinitionNode);
 
             if (! ASTHelper::hasNode($queryType->fields, 'node')) {

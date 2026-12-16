@@ -2,12 +2,15 @@
 
 namespace Tests\Integration\Subscriptions;
 
+use GraphQL\Type\Definition\InputObjectType;
+use GraphQL\Type\Definition\Type;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Factory as AuthFactory;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Support\Arr;
 use Illuminate\Testing\TestResponse;
 use Mockery\MockInterface;
+use Nuwave\Lighthouse\Schema\TypeRegistry;
 use Nuwave\Lighthouse\Subscriptions\BroadcastDriverManager;
 use Nuwave\Lighthouse\Subscriptions\Broadcasters\LogBroadcaster;
 use Nuwave\Lighthouse\Subscriptions\Storage\CacheStorageManager;
@@ -38,14 +41,29 @@ final class SubscriptionTest extends TestCase
             body: String @guard
         }
 
+        enum PostStatus {
+            PUBLISHED @enum(value: "published")
+            DELETED @enum(value: "deleted")
+        }
+
+        input PostFilter {
+            statuses: [PostStatus!]!
+        }
+
         type Subscription {
             onPostCreated: Post
+            onPostUpdated(filter: PostFilter!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
         }
 
         type Mutation {
             createPost(title: String!, body: String): Post
                 @mock
                 @broadcast(subscription: "onPostCreated")
+
+            updatePost(title: String!): Post
+                @mock
+                @broadcast(subscription: "onPostUpdated")
         }
 
         type Query {
@@ -56,6 +74,39 @@ final class SubscriptionTest extends TestCase
 
     public function testSendsSubscriptionChannelInResponse(): void
     {
+        $response = $this->subscribe();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+
+        $subscriber = $cache->subscribersByTopic('ON_POST_CREATED')->first();
+
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+        $response->assertExactJson(
+            $this->buildResponse('onPostCreated', $subscriber->channel),
+        );
+    }
+
+    public function testSendsSubscriptionChannelForCustomRootTypeName(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        schema {
+            query: Query
+            subscription: RootSubscription
+        }
+
+        type Post {
+            title: String!
+        }
+
+        type RootSubscription {
+            onPostCreated: Post
+        }
+
+        type Query {
+            foo: String
+        }
+        GRAPHQL;
+
         $response = $this->subscribe();
 
         $cache = $this->app->make(CacheStorageManager::class);
@@ -185,6 +236,145 @@ final class SubscriptionTest extends TestCase
                 ],
             ],
         ]);
+    }
+
+    public function testBroadcastsSubscriptionWithEnumArgumentLiteral(): void
+    {
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription {
+            onPostUpdated(filter: { statuses: [DELETED] }) {
+                title
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->updatePost();
+
+        $response->assertGraphQLBroadcasted([
+            ['title' => 'Foobar'],
+        ]);
+    }
+
+    public function testBroadcastsSubscriptionWithEnumArgumentVariable(): void
+    {
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($filter: PostFilter!) {
+            onPostUpdated(filter: $filter) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'filter' => [
+                'statuses' => ['DELETED'],
+            ],
+        ])->assertGraphQLErrorFree();
+
+        $this->updatePost();
+
+        $response->assertGraphQLBroadcasted([
+            ['title' => 'Foobar'],
+        ]);
+    }
+
+    public function testStoresEnumVariableByNameWhenInternalValueIsAnotherName(): void
+    {
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        enum Role {
+            USER @enum(value: "ADMIN")
+            ADMIN @enum(value: "superuser")
+        }
+
+        extend type Subscription {
+            onRoleChanged(role: Role!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($role: Role!) {
+            onRoleChanged(role: $role) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'role' => 'USER',
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_ROLE_CHANGED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(['role' => 'ADMIN'], $subscriber->args);
+        $this->assertSame(['role' => 'USER'], $subscriber->variables);
+    }
+
+    public function testStoresInputObjectVariableWithCustomParseValueUnchanged(): void
+    {
+        $typeRegistry = $this->app->make(TypeRegistry::class);
+        $typeRegistry->register(new InputObjectType([
+            'name' => 'PostSearch',
+            'fields' => [
+                'titles' => Type::listOf(Type::string()),
+            ],
+            'parseValue' => static fn (array $fields): array => ['titles' => implode(',', $fields['titles'])],
+        ]));
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        extend type Subscription {
+            onPostSearched(search: PostSearch!): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($search: PostSearch!) {
+            onPostSearched(search: $search) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'search' => [
+                'titles' => ['Foo', 'Bar'],
+            ],
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_POST_SEARCHED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(
+            ['search' => ['titles' => 'Foo,Bar']],
+            $subscriber->variables,
+        );
+    }
+
+    public function testStoresNullEnumListVariable(): void
+    {
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        extend type Subscription {
+            onPostFiltered(statuses: [PostStatus!]): Post
+                @subscription(class: "Tests\\Utils\\Subscriptions\\OnPostCreated")
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($statuses: [PostStatus!]) {
+            onPostFiltered(statuses: $statuses) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'statuses' => null,
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_POST_FILTERED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(
+            ['statuses' => null],
+            $subscriber->variables,
+        );
     }
 
     public function testWithExcludeEmpty(): void
@@ -342,16 +532,27 @@ final class SubscriptionTest extends TestCase
         GRAPHQL);
     }
 
+    private function updatePost(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updatePost(title: "Foobar") {
+                title
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+    }
+
     /**
      * Build the expectation for the first subscription response.
      *
      * @return array<string, array<string, mixed>>
      */
-    private function buildResponse(string $channelName, string $channel): array
+    private function buildResponse(string $fieldName, string $channel): array
     {
         return [
             'data' => [
-                'onPostCreated' => null,
+                $fieldName => null,
             ],
             'extensions' => [
                 'lighthouse_subscriptions' => [

@@ -1,6 +1,6 @@
 * text=auto
 
-/.ai export-ignore
+/.claude export-ignore
 /.github export-ignore
 /bin export-ignore
 /benchmarks export-ignore
@@ -12,6 +12,7 @@
 /.gitignore export-ignore
 /.php-cs-fixer.php export-ignore
 /.worktreeinclude export-ignore
+/AGENTS.md export-ignore
 /buf.gen.yaml export-ignore
 /CHANGELOG.md export-ignore
 /CONTRIBUTING.md export-ignore

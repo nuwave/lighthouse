@@ -2,6 +2,7 @@ name: lighthouse
 
 services:
   php:
+    image: lighthouse-php
     build:
       context: .
       dockerfile: php.dockerfile
@@ -42,9 +43,3 @@ services:
       - NODE_OPTIONS="--max-old-space-size=8192"
     ports:
       - 8081:8080
-
-  node-tools:
-    image: lighthouse-node
-    volumes:
-      - ./:/workdir
-    working_dir: /workdir

@@ -32,6 +32,7 @@ Thus, the field's return type must be `Boolean!`.
 Once a [queue worker](https://laravel.com/docs/queues#running-the-queue-worker) picks up the job, it executes the underlying field resolver.
 Errors that occur during execution are reported through the Laravel exception handler.
 The handlers in the `config/lighthouse.php` option `error_handlers` are not called.
+The job throws when its context holds an object of a class Lighthouse does not allow, see https://lighthouse-php.com/master/subscriptions/getting-started.html#serializable-classes.
 """
 directive @async(
     """
@@ -67,7 +68,7 @@ GRAPHQL;
     public function manipulateFieldDefinition(DocumentAST &$documentAST, FieldDefinitionNode &$fieldDefinition, ObjectTypeDefinitionNode|InterfaceTypeDefinitionNode &$parentType): void
     {
         $parentName = $parentType->name->value;
-        if ($parentName !== RootType::MUTATION) {
+        if ($parentName !== ($documentAST->rootTypes[RootType::MUTATION] ?? null)) {
             $location = "{$parentName}.{$fieldDefinition->name->value}";
             throw new DefinitionException("The @async directive must only be used on root mutation fields, found it on {$location}.");
         }

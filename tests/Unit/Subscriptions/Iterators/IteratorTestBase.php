@@ -3,6 +3,7 @@
 namespace Tests\Unit\Subscriptions\Iterators;
 
 use GraphQL\Language\AST\NameNode;
+use GraphQL\Language\AST\NodeList;
 use GraphQL\Language\AST\OperationDefinitionNode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -66,6 +67,7 @@ abstract class IteratorTestBase extends TestCase
             'name' => new NameNode([
                 'value' => 'lighthouse',
             ]),
+            'variableDefinitions' => new NodeList([]),
         ]);
 
         return new Subscriber(

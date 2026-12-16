@@ -102,6 +102,7 @@ input CreateUserInput {
 ```
 
 To create a new model and connect it to an existing model, pass the ID of the model you want to associate.
+If no model with that ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 
 ```graphql
 mutation {
@@ -289,6 +290,7 @@ input ConnectImageableInput {
 ```
 
 You can use `connect` to associate existing models.
+If no model of that type and ID exists, or a global scope such as soft deletes hides it, the mutation fails with an error.
 
 ```graphql
 mutation {
@@ -410,6 +412,9 @@ mutation {
   }
 }
 ```
+
+When the user already has a phone, an `upsert` must omit the `id` or use exactly that phone's `id`.
+To replace the phone, delete it in a separate mutation first, then `create` the new one.
 
 ## MorphOne
 
@@ -764,5 +769,9 @@ You will get the following response:
 It is also possible to use the `sync` and `syncWithoutDetaching` operations.
 
 ## MorphToMany
+
+Works exactly like [BelongsToMany](#belongstomany).
+
+## MorphedByMany
 
 Works exactly like [BelongsToMany](#belongstomany).

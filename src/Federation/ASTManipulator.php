@@ -11,6 +11,7 @@ use Nuwave\Lighthouse\Federation\Types\Any;
 use Nuwave\Lighthouse\Federation\Types\FieldSet;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\RootType;
+use Nuwave\Lighthouse\Schema\TypeRegistry;
 
 class ASTManipulator
 {
@@ -71,9 +72,10 @@ class ASTManipulator
     protected function addRootFields(DocumentAST &$documentAST): void
     {
         // In federation, it is fine for a schema to not have a user-defined root query type, since we add two federation related fields to it here.
-        $documentAST->types[RootType::QUERY] ??= Parser::objectTypeDefinition(/** @lang GraphQL */ 'type Query');
+        $queryTypeName = $documentAST->rootTypes[RootType::QUERY];
+        $documentAST->types[$queryTypeName] ??= $this->defaultQueryType($queryTypeName);
 
-        $queryType = $documentAST->types[RootType::QUERY];
+        $queryType = $documentAST->types[$queryTypeName];
         assert($queryType instanceof ObjectTypeDefinitionNode);
 
         $entitiesClass = addslashes(Entities::class);
@@ -87,6 +89,15 @@ class ASTManipulator
         $queryType->fields[] = Parser::fieldDefinition(/** @lang GraphQL */ <<<GRAPHQL
            _service: _Service! @field(resolver: "{$serviceClass}")
         GRAPHQL);
+    }
+
+    protected function defaultQueryType(string $queryTypeName): ObjectTypeDefinitionNode
+    {
+        if ($queryTypeName !== RootType::QUERY) {
+            throw TypeRegistry::failedToLoadType($queryTypeName);
+        }
+
+        return Parser::objectTypeDefinition(/** @lang GraphQL */ "type {$queryTypeName}");
     }
 
     protected function addServiceType(DocumentAST &$documentAST): void

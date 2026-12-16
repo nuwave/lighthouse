@@ -46,6 +46,7 @@ final class HasOneTest extends DBTestCase
         id: ID!
         name: String
         post: UpdatePostHasOne
+        postTitle: UpdatePostHasOne
     }
 
     input UpdatePostHasOne {
@@ -64,6 +65,7 @@ final class HasOneTest extends DBTestCase
         id: ID
         name: String
         post: UpsertPostHasOne
+        postTitle: UpsertPostHasOne
     }
 
     input UpsertPostHasOne {
@@ -505,6 +507,199 @@ final class HasOneTest extends DBTestCase
 
         // Assert that the existing post was updated, not a new one created
         $this->assertSame(1, Post::count());
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingHasOneWithNewID(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                post: {
+                    upsert: {
+                        id: 2
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has a different ID than 2. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+
+        $this->assertSame(1, Post::count());
+        $this->assertNotSame('bar', $post->refresh()->title);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingHasOneWithIDInOtherForm(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $post = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                post: {
+                    upsert: {
+                        id: "01"
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has a different ID than 01. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+
+        $this->assertNotSame('bar', $post->refresh()->title);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingHasOneThroughProjectedRelation(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $post = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                postTitle: {
+                    upsert: {
+                        id: 1
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertSame(1, Post::count());
+        $this->assertSame('bar', $post->refresh()->title);
+    }
+
+    public function testUpsertExistingHasOneWithNestedIDArgument(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Task {
+            id: ID!
+        }
+
+        type Mutation {
+            updateTask(input: UpdateTaskInput! @spread): Task @update
+        }
+
+        input UpdateTaskInput {
+            id: ID!
+            post: UpdatePostHasOne
+        }
+
+        input UpdatePostHasOne {
+            upsert: UpsertPostInput
+        }
+
+        input UpsertPostInput {
+            id: PostIDOperations @nest
+            title: String
+        }
+
+        input PostIDOperations {
+            title: String
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+
+        $post = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateTask(input: {
+                id: 1
+                post: {
+                    upsert: {
+                        id: {
+                            title: "ignored"
+                        }
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $this->assertSame(1, Post::count());
+        $this->assertSame('bar', $post->refresh()->title);
+    }
+
+    /** @dataProvider existingModelMutations */
+    #[DataProvider('existingModelMutations')]
+    public function testUpdateAndUpsertExistingHasOneWithIDOfOtherParentsChild(string $action): void
+    {
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $post = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
+
+        $otherTask = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $otherTask);
+        $otherTasksPost = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $otherTasksPost);
+        $otherTask->post()->save($otherTasksPost);
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
+            {$action}Task(input: {
+                id: 1
+                name: "foo"
+                post: {
+                    upsert: {
+                        id: 2
+                        title: "bar"
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has a different ID than 2. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+
+        $otherTasksPost->refresh();
+        $this->assertSame($otherTask->id, $otherTasksPost->task_id);
+        $this->assertNotSame('bar', $otherTasksPost->title);
+        $this->assertNotSame('bar', $post->refresh()->title);
     }
 
     /** @dataProvider existingModelMutations */

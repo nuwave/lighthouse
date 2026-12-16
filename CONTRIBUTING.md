@@ -58,6 +58,15 @@ Before you commit changes, run all validation steps with:
 
     make
 
+### Git worktrees
+
+All checkouts share the compose project `lighthouse`, so concurrent test runs from several git worktrees share one database.
+Give each worktree its own containers by setting a unique project name in its `.env`:
+
+    echo COMPOSE_PROJECT_NAME=lighthouse-my-branch > .env
+
+Run `docker compose down` in the worktree before removing it.
+
 ### Native Tools
 
 You can use native tools instead of Docker and Make, with the following requirements:

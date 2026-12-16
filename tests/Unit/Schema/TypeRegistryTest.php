@@ -12,6 +12,7 @@ use GraphQL\Type\Definition\ScalarType;
 use GraphQL\Type\Definition\Type;
 use GraphQL\Type\Definition\UnionType;
 use Nuwave\Lighthouse\Schema\AST\ASTBuilder;
+use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
 use Tests\TestCase;
 
@@ -278,6 +279,42 @@ final class TypeRegistryTest extends TestCase
         $this->typeRegistry->overwriteLazy($name, $makeType2);
 
         $this->assertSame($type2, $this->typeRegistry->get($name));
+    }
+
+    public function testPrefersLazyTypeOverSchemaDefinition(): void
+    {
+        $name = 'Foo';
+        $this->typeRegistry->setDocumentAST(DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
+        type Foo {
+            foo: Int
+        }
+        GRAPHQL));
+
+        $type = new ObjectType([
+            'name' => $name,
+            'fields' => [],
+        ]);
+        $this->typeRegistry->overwriteLazy($name, static fn (): ObjectType => $type);
+
+        $this->assertSame($type, $this->typeRegistry->get($name));
+    }
+
+    public function testPossibleTypesPreferLazyTypeOverSchemaDefinition(): void
+    {
+        $name = 'Foo';
+        $this->typeRegistry->setDocumentAST(DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
+        type Foo {
+            foo: Int
+        }
+        GRAPHQL));
+
+        $type = new ObjectType([
+            'name' => $name,
+            'fields' => [],
+        ]);
+        $this->typeRegistry->overwriteLazy($name, static fn (): ObjectType => $type);
+
+        $this->assertSame($type, $this->typeRegistry->possibleTypes()[$name]);
     }
 
     public function testRegisterLazy(): void

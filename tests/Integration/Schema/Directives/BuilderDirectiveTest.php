@@ -40,7 +40,7 @@ final class BuilderDirectiveTest extends DBTestCase
     public function testCallsCustomBuilderMethodOnFieldCheckWithArgs(): void
     {
         $mock = \Mockery::mock($this);
-        $this->app->instance(__CLASS__, $mock);
+        $this->app->instance(self::class, $mock);
         $mock->shouldReceive('limit')
             ->once()
             ->withArgs(function (EloquentBuilder $builder, $value, $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): bool {
@@ -77,7 +77,7 @@ final class BuilderDirectiveTest extends DBTestCase
     public function testCallsCustomBuilderMethodOnFieldCheckWithoutArgs(): void
     {
         $mock = \Mockery::mock($this);
-        $this->app->instance(__CLASS__, $mock);
+        $this->app->instance(self::class, $mock);
         $mock->shouldReceive('limit')
             ->once()
             ->withArgs(function (EloquentBuilder $builder, $value, $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): bool {

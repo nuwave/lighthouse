@@ -83,6 +83,13 @@ final class Task extends Model
         return $this->hasOne(Post::class);
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\HasOne<\Tests\Utils\Models\Post, $this> */
+    public function postTitle(): HasOne
+    {
+        return $this->hasOne(Post::class)
+            ->select(['task_id', 'title']);
+    }
+
     /** @return \Illuminate\Database\Eloquent\Relations\HasManyThrough<\Tests\Utils\Models\Comment, \Tests\Utils\Models\Post, $this> */
     public function postComments(): HasManyThrough
     {
