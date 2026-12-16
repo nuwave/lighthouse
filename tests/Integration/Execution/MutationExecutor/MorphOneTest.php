@@ -80,7 +80,7 @@ final class MorphOneTest extends DBTestCase
 
     public function testCreateWithNewMorphOne(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -97,10 +97,14 @@ final class MorphOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
                         'url' => 'foo',
@@ -112,7 +116,7 @@ final class MorphOneTest extends DBTestCase
 
     public function testCreateWithUpsertMorphOne(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -130,10 +134,14 @@ final class MorphOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
                         'url' => 'foo',
@@ -145,7 +153,7 @@ final class MorphOneTest extends DBTestCase
 
     public function testUpsertMorphOneWithoutId(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 name: "foo"
@@ -163,13 +171,18 @@ final class MorphOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+        $image = Image::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
-                        'id' => 1,
+                        'id' => $image->id,
                         'url' => 'foo',
                     ],
                 ],
@@ -179,12 +192,13 @@ final class MorphOneTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateTask(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
                     create: null
@@ -220,12 +234,13 @@ final class MorphOneTest extends DBTestCase
     #[DataProvider('existingModelMutations')]
     public function testUpdateWithNewMorphOne(string $action): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
                     create: {
@@ -243,7 +258,7 @@ final class MorphOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
                         'url' => 'foo',
@@ -257,12 +272,13 @@ final class MorphOneTest extends DBTestCase
     #[DataProvider('existingModelMutations')]
     public function testUpdateWithUpsertMorphOne(string $action): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
                     upsert: {
@@ -281,7 +297,7 @@ final class MorphOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
                         'url' => 'foo',
@@ -302,14 +318,16 @@ final class MorphOneTest extends DBTestCase
         $this->assertInstanceOf(Image::class, $image);
         $task->image()->save($image);
 
+        $nonExistingImageID = $image->id + 1;
+
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
                     upsert: {
-                        id: 2
+                        id: {$nonExistingImageID}
                         url: "foo"
                     }
                 }
@@ -317,7 +335,7 @@ final class MorphOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has a different ID than 2. To modify the Image, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+        GRAPHQL)->assertGraphQLErrorMessage("Cannot upsert a related model: the Image of this Task has a different ID than {$nonExistingImageID}. To modify the Image, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.");
 
         $this->assertSame(1, Image::count());
         $this->assertNotSame('foo', $image->refresh()->url);
@@ -342,11 +360,11 @@ final class MorphOneTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
                     upsert: {
-                        id: 2
+                        id: {$otherTasksImage->id}
                         url: "foo"
                     }
                 }
@@ -354,7 +372,7 @@ final class MorphOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Image of this Task has a different ID than 2. To modify the Image, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+        GRAPHQL)->assertGraphQLErrorMessage("Cannot upsert a related model: the Image of this Task has a different ID than {$otherTasksImage->id}. To modify the Image, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.");
 
         $otherTasksImage->refresh();
         $this->assertSame($otherTask->id, $otherTasksImage->imageable_id);
@@ -369,19 +387,18 @@ final class MorphOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->images()
-            ->save(
-                factory(Image::class)->create(),
-            );
+        $image = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->images()->save($image);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
                     update: {
-                        id: 1
+                        id: {$image->id}
                         url: "foo"
                     }
                 }
@@ -396,7 +413,7 @@ final class MorphOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
                         'url' => 'foo',
@@ -413,18 +430,17 @@ final class MorphOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->images()
-            ->save(
-                factory(Image::class)->create(),
-            );
+        $image = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $image);
+        $task->images()->save($image);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 image: {
-                    delete: 1
+                    delete: {$image->id}
                 }
             }) {
                 id
@@ -437,7 +453,7 @@ final class MorphOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => null,
                 ],
@@ -477,7 +493,7 @@ final class MorphOneTest extends DBTestCase
         ])->assertJson([
             'data' => [
                 'updateTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'image' => [
                         'url' => 'foo',

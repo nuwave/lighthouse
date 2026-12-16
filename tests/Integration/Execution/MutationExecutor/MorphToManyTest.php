@@ -4,6 +4,7 @@ namespace Tests\Integration\Execution\MutationExecutor;
 
 use Tests\DBTestCase;
 use Tests\Utils\Models\Tag;
+use Tests\Utils\Models\Task;
 
 final class MorphToManyTest extends DBTestCase
 {
@@ -66,12 +67,12 @@ final class MorphToManyTest extends DBTestCase
         $tag->name = 'php';
         $tag->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             createTask(input: {
                 name: "Finish tests"
                 tags: {
-                    connect: [1]
+                    connect: [{$tag->id}]
                 }
             }) {
                 tags {
@@ -128,13 +129,13 @@ final class MorphToManyTest extends DBTestCase
         $tag->name = 'php';
         $tag->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             upsertTask(input: {
                 id: 1
                 name: "Finish tests"
                 tags: {
-                    connect: [1]
+                    connect: [{$tag->id}]
                 }
             }) {
                 tags{
@@ -162,12 +163,12 @@ final class MorphToManyTest extends DBTestCase
         $tag->name = 'php';
         $tag->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             createTask(input: {
                 name: "Finish tests"
                 tags: {
-                    sync: [1]
+                    sync: [{$tag->id}]
                 }
             }) {
                 tags {
@@ -195,13 +196,13 @@ final class MorphToManyTest extends DBTestCase
         $tag->name = 'php';
         $tag->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             upsertTask(input: {
                 id: 1
                 name: "Finish tests"
                 tags: {
-                    sync: [1]
+                    sync: [{$tag->id}]
                 }
             }) {
                 tags {
@@ -224,7 +225,7 @@ final class MorphToManyTest extends DBTestCase
 
     public function testCreateANewTagRelationByUsingCreate(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "Finish tests"
@@ -242,12 +243,16 @@ final class MorphToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $tag = Tag::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
                     'tags' => [
                         [
-                            'id' => 1,
+                            'id' => $tag->id,
                             'name' => 'php',
                         ],
                     ],
@@ -258,7 +263,7 @@ final class MorphToManyTest extends DBTestCase
 
     public function testUpsertANewTagRelationByUsingCreate(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 id: 1
@@ -277,12 +282,16 @@ final class MorphToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $tag = Tag::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertTask' => [
                     'tags' => [
                         [
-                            'id' => 1,
+                            'id' => $tag->id,
                             'name' => 'php',
                         ],
                     ],
@@ -329,7 +338,7 @@ final class MorphToManyTest extends DBTestCase
 
     public function testUpsertMorphToManyWithoutId(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 name: "Finish tests"
@@ -348,13 +357,18 @@ final class MorphToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+        $tag = Tag::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertTask' => [
-                    'id' => 1,
+                    'id' => $task->id,
                     'tags' => [
                         [
-                            'id' => 1,
+                            'id' => $tag->id,
                             'name' => 'php',
                         ],
                     ],

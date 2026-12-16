@@ -87,7 +87,7 @@ final class HasManyTest extends DBTestCase
 
     public function testCreateWithNewHasMany(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createUser(input: {
                 name: "foo"
@@ -107,14 +107,19 @@ final class HasManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $user = User::query()->sole();
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createUser' => [
-                    'id' => '1',
+                    'id' => (string) $user->id,
                     'name' => 'foo',
                     'tasks' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $task->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -153,7 +158,7 @@ final class HasManyTest extends DBTestCase
                     ],
                 ],
             ],
-        )->assertJson([
+        )->assertSimilarJson([
             'data' => [
                 'createUser' => [
                     'name' => 'foo',
@@ -174,12 +179,13 @@ final class HasManyTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateUser(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: {
                     create: null
@@ -206,7 +212,7 @@ final class HasManyTest extends DBTestCase
 
     public function testUpsertWithNewHasMany(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createUser(input: {
                 name: "foo"
@@ -225,10 +231,14 @@ final class HasManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $user = User::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createUser' => [
-                    'id' => '1',
+                    'id' => (string) $user->id,
                     'name' => 'foo',
                     'tasks' => [
                         [
@@ -243,7 +253,7 @@ final class HasManyTest extends DBTestCase
 
     public function testUpsertHasManyWithoutId(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUser(input: {
                 name: "foo"
@@ -261,14 +271,19 @@ final class HasManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $user = User::query()->sole();
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertUser' => [
-                    'id' => '1',
+                    'id' => (string) $user->id,
                     'name' => 'foo',
                     'tasks' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $task->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -326,12 +341,13 @@ final class HasManyTest extends DBTestCase
     #[DataProvider('existingModelMutations')]
     public function testCreateHasMany(string $action): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}User(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: {
                     create: [{
@@ -347,14 +363,18 @@ final class HasManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 "{$action}User" => [
-                    'id' => '1',
+                    'id' => (string) $user->id,
                     'name' => 'foo',
                     'tasks' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $task->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -370,19 +390,18 @@ final class HasManyTest extends DBTestCase
         $user = factory(User::class)->create();
         $this->assertInstanceOf(User::class, $user);
 
-        $user->tasks()
-            ->save(
-                factory(Task::class)->create(),
-            );
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $user->tasks()->save($task);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}User(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: {
                     update: [{
-                        id: 1
+                        id: {$task->id}
                         name: "bar"
                     }]
                 }
@@ -402,7 +421,7 @@ final class HasManyTest extends DBTestCase
                     'name' => 'foo',
                     'tasks' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $task->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -418,19 +437,18 @@ final class HasManyTest extends DBTestCase
         $user = factory(User::class)->create();
         $this->assertInstanceOf(User::class, $user);
 
-        $user->tasks()
-            ->save(
-                factory(Task::class)->create(),
-            );
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $user->tasks()->save($task);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}User(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: {
                     upsert: [{
-                        id: 1
+                        id: {$task->id}
                         name: "bar"
                     }]
                 }
@@ -451,7 +469,7 @@ final class HasManyTest extends DBTestCase
                     'name' => 'foo',
                     'tasks' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $task->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -467,18 +485,17 @@ final class HasManyTest extends DBTestCase
         $user = factory(User::class)->create();
         $this->assertInstanceOf(User::class, $user);
 
-        $user->tasks()
-            ->save(
-                factory(Task::class)->create(),
-            );
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
+        $user->tasks()->save($task);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}User(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: {
-                    delete: [1]
+                    delete: [{$task->id}]
                 }
             }) {
                 id
@@ -540,7 +557,7 @@ final class HasManyTest extends DBTestCase
                     ],
                 ],
             ],
-        )->assertJson([
+        )->assertSimilarJson([
             'data' => [
                 "{$action}User" => [
                     'id' => "{$user->id}",
@@ -657,7 +674,7 @@ final class HasManyTest extends DBTestCase
         GRAPHQL . self::PLACEHOLDER_QUERY;
 
         // Create the first User with a Role.
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUser(input: {
                 name: "foo"
@@ -675,14 +692,19 @@ final class HasManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $firstUser = User::query()->sole();
+        $role = Role::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertUser' => [
-                    'id' => '1',
+                    'id' => (string) $firstUser->id,
                     'name' => 'foo',
                     'roles' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $role->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -691,23 +713,23 @@ final class HasManyTest extends DBTestCase
         ]);
 
         // The first User has the first Role.
-        $role = Role::query()->firstOrFail();
-        $this->assertSame([1], $role->users()->pluck('users.id')->toArray());
+        $this->assertSame([$firstUser->id], $role->users()->pluck('users.id')->toArray());
 
         // Create another User.
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             upsertUser(input: {
-                id: "1"
+                id: "{$firstUser->id}"
                 name: "fooz"
                 roles: {
                     upsert: [{
-                        id: "1"
+                        id: "{$role->id}"
                         name: "baz"
                         users: {
-                            sync: ["2"] # Here the first User is switching the relationship of the first Role to another User.
+                            sync: ["{$user->id}"] # Here the first User is switching the relationship of the first Role to another User.
                         }
                     }]
                 }
@@ -723,14 +745,14 @@ final class HasManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 'upsertUser' => [
-                    'id' => '1',
+                    'id' => (string) $firstUser->id,
                     'name' => 'fooz',
                     'roles' => [],
                 ],
             ],
         ]);
 
-        $this->assertSame([2], $role->users()->pluck('users.id')->toArray());
+        $this->assertSame([$user->id], $role->users()->pluck('users.id')->toArray());
     }
 
     public function testConnectModelWithCustomKey(): void
@@ -773,14 +795,19 @@ final class HasManyTest extends DBTestCase
         }
         GRAPHQL;
 
-        factory(CustomPrimaryKey::class, 3)->create();
+        $first = factory(CustomPrimaryKey::class)->create();
+        $this->assertInstanceOf(CustomPrimaryKey::class, $first);
+        $second = factory(CustomPrimaryKey::class)->create();
+        $this->assertInstanceOf(CustomPrimaryKey::class, $second);
+        $third = factory(CustomPrimaryKey::class)->create();
+        $this->assertInstanceOf(CustomPrimaryKey::class, $third);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
             mutation {
                 createUser(input: {
                     name: "foo"
                     customPrimaryKeys: {
-                        connect: [1, 2, 3]
+                        connect: [{$first->custom_primary_key_id}, {$second->custom_primary_key_id}, {$third->custom_primary_key_id}]
                     }
                 }) {
                     id
@@ -790,33 +817,36 @@ final class HasManyTest extends DBTestCase
                     }
                 }
             }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $user = User::query()->sole();
+        $response->assertJson([
             'data' => [
                 'createUser' => [
-                    'id' => '1',
+                    'id' => (string) $user->id,
                     'name' => 'foo',
                     'customPrimaryKeys' => [
                         [
-                            'custom_primary_key_id' => '1',
+                            'custom_primary_key_id' => (string) $first->custom_primary_key_id,
                         ],
                         [
-                            'custom_primary_key_id' => '2',
+                            'custom_primary_key_id' => (string) $second->custom_primary_key_id,
                         ],
                         [
-                            'custom_primary_key_id' => '3',
+                            'custom_primary_key_id' => (string) $third->custom_primary_key_id,
                         ],
                     ],
                 ],
             ],
         ]);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
             mutation {
                 updateUser(input: {
-                    id: "1"
+                    id: "{$user->id}"
                     name: "bar"
                     customPrimaryKeys: {
-                        disconnect: [1, 2]
+                        disconnect: [{$first->custom_primary_key_id}, {$second->custom_primary_key_id}]
                     }
                 }) {
                     id
@@ -829,11 +859,11 @@ final class HasManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 'updateUser' => [
-                    'id' => '1',
+                    'id' => (string) $user->id,
                     'name' => 'bar',
                     'customPrimaryKeys' => [
                         [
-                            'custom_primary_key_id' => '3',
+                            'custom_primary_key_id' => (string) $third->custom_primary_key_id,
                         ],
                     ],
                 ],
