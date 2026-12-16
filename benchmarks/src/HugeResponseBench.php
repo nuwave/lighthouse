@@ -44,7 +44,7 @@ final class HugeResponseBench extends GraphQLBench
         GRAPHQL);
     }
 
-    #[Expected(instructions: '8.682M', cycles: '12.93M', memory: '101.7KiB')]
+    #[Expected(instructions: '8.363M', cycles: '12.29M', memory: '101.7KiB')]
     public function benchmark100(): void
     {
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -58,7 +58,7 @@ final class HugeResponseBench extends GraphQLBench
         GRAPHQL);
     }
 
-    #[Expected(instructions: '463.3M', cycles: '672.4M', memory: '4.129MiB')]
+    #[Expected(instructions: '415.0M', cycles: '592.2M', memory: '4.129MiB')]
     public function benchmark10k(): void
     {
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
