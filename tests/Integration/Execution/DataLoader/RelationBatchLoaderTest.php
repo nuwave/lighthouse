@@ -144,7 +144,7 @@ final class RelationBatchLoaderTest extends DBTestCase
                 );
             });
 
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -160,7 +160,7 @@ final class RelationBatchLoaderTest extends DBTestCase
             ->assertJsonCount($alternateConnectionsPerUser, 'data.users.0.alternateConnections')
             ->assertJsonCount($alternateConnectionsPerUser, 'data.users.1.alternateConnections');
 
-        $this->assertSame(3, $queryCount);
+        $this->assertQueryCountMatches(3);
     }
 
     public function testDoesNotBatchloadRelationsWithNullDatabaseConnections(): void
@@ -453,7 +453,7 @@ final class RelationBatchLoaderTest extends DBTestCase
         $post->user()->associate($user);
         $post->save();
 
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -486,7 +486,7 @@ final class RelationBatchLoaderTest extends DBTestCase
         // TODO optimize this
         $this->markTestIncomplete('The intermediary relation of dot notation is not batched with equivalent relations of fields.');
         // @phpstan-ignore-next-line Of course this terminates...
-        $this->assertSame(3, $queryCount);
+        $this->assertQueryCountMatches(3);
     }
 
     public function testBatchLoaderWithExpiredCacheEntry(): void
