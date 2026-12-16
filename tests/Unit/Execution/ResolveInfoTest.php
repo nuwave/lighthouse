@@ -5,6 +5,7 @@ namespace Tests\Unit\Execution;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
+use Nuwave\Lighthouse\Exceptions\MissingRawVariableValuesException;
 use Nuwave\Lighthouse\Execution\Arguments\Argument;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSet;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
@@ -143,5 +144,13 @@ final class ResolveInfoTest extends TestCase
                 'boolean' => 'and',
             ],
         ], $builder->toBase()->wheres);
+    }
+
+    public function testRawOperationVariablesThrowsWithoutRawVariableValues(): void
+    {
+        $resolveInfo = (new \ReflectionClass(ResolveInfo::class))->newInstanceWithoutConstructor();
+
+        $this->expectException(MissingRawVariableValuesException::class);
+        $resolveInfo->rawOperationVariables();
     }
 }

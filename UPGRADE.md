@@ -70,6 +70,18 @@ The Artisan command `lighthouse:clear-cache` was renamed to `lighthouse:clear-sc
 Delete `_lighthouse_ide_helper.php` and remove `vendor/nuwave/lighthouse/_ide_helper.php` from `stubFiles` in your `phpstan.neon`.
 [Larastan](https://github.com/larastan/larastan) recognizes the `TestResponse` mixin methods without them.
 
+### Subscriptions and `@async` replay the variables as the client provided them
+
+If you read `Nuwave\Lighthouse\Subscriptions\Subscriber::$variables` in a `GraphQLSubscription` hook such as `filter()`, expect raw values there now.
+`Subscriber::$args` holds the coerced arguments of the subscription field, keyed by argument name, but not variables that only nested fields use.
+`Subscriber::$variables` and `Nuwave\Lighthouse\Async\AsyncMutation::$variableValues` now hold the variables the operation declares as the client provided them, from `GraphQL\Type\Definition\ResolveInfo::$rawVariableValues`.
+When you execute subscriptions or `@async` mutations through `Nuwave\Lighthouse\GraphQL`, pass list variables as arrays, since generators cannot be stored.
+
+Subscriptions and `@async` throw `Nuwave\Lighthouse\Exceptions\MissingRawVariableValuesException` when `ResolveInfo::$rawVariableValues` is `null`.
+Set it wherever you construct or stub a `ResolveInfo` yourself, for example in an executor registered through `GraphQL\Executor\Executor::setImplementationFactory()` or in a test that creates a `Subscriber`.
+
+Subscribers stored and `@async` jobs queued before the upgrade keep their coerced variables and replay as they did on v6.
+
 ## v5 to v6
 
 ### `messages` on `@rules` and `@rulesForArray`

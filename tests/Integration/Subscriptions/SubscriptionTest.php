@@ -308,7 +308,7 @@ final class SubscriptionTest extends TestCase
         $this->assertSame(['role' => 'USER'], $subscriber->variables);
     }
 
-    public function testStoresInputObjectVariableWithCustomParseValueUnchanged(): void
+    public function testStoresInputObjectVariableAsProvidedByTheClient(): void
     {
         $typeRegistry = $this->app->make(TypeRegistry::class);
         $typeRegistry->register(new InputObjectType([
@@ -343,7 +343,32 @@ final class SubscriptionTest extends TestCase
         $this->assertInstanceOf(Subscriber::class, $subscriber);
 
         $this->assertSame(
-            ['search' => ['titles' => 'Foo,Bar']],
+            ['search' => ['titles' => ['Foo', 'Bar']]],
+            $subscriber->variables,
+        );
+    }
+
+    public function testStoresOnlyVariablesTheOperationDeclares(): void
+    {
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        subscription ($filter: PostFilter!) {
+            onPostUpdated(filter: $filter) {
+                title
+            }
+        }
+        GRAPHQL, [
+            'filter' => [
+                'statuses' => ['DELETED'],
+            ],
+            'undeclared' => 'ignored',
+        ])->assertGraphQLErrorFree();
+
+        $cache = $this->app->make(CacheStorageManager::class);
+        $subscriber = $cache->subscribersByTopic('ON_POST_UPDATED')->first();
+        $this->assertInstanceOf(Subscriber::class, $subscriber);
+
+        $this->assertSame(
+            ['filter' => ['statuses' => ['DELETED']]],
             $subscriber->variables,
         );
     }

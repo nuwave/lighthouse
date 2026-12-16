@@ -2,7 +2,6 @@
 
 namespace Tests\Unit\Subscriptions;
 
-use GraphQL\Language\AST\NodeList;
 use GraphQL\Language\AST\OperationDefinitionNode;
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Http\Request;
@@ -34,9 +33,7 @@ final class SubscriberTest extends TestCase
         $fieldName = 'baz';
         $resolveInfo->fieldName = $fieldName;
 
-        $resolveInfo->operation = new OperationDefinitionNode([
-            'variableDefinitions' => new NodeList([]),
-        ]);
+        $resolveInfo->operation = new OperationDefinitionNode([]);
         $resolveInfo->fragments = [];
 
         $context = new HttpGraphQLContext(new Request());
@@ -66,9 +63,7 @@ final class SubscriberTest extends TestCase
         $fieldName = 'baz';
         $resolveInfo->fieldName = $fieldName;
 
-        $resolveInfo->operation = new OperationDefinitionNode([
-            'variableDefinitions' => new NodeList([]),
-        ]);
+        $resolveInfo->operation = new OperationDefinitionNode([]);
         $resolveInfo->fragments = [];
 
         $context = new HttpGraphQLContext(new Request());
