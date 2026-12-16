@@ -119,6 +119,34 @@ final class DocumentASTTest extends TestCase
         $this->assertSame($documentAST->hash, $reserialized->hash);
     }
 
+    public function testBeSerializedAgainAfterBeingRestored(): void
+    {
+        $documentAST = DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
+        type Query @model(class: "User") {
+            foo: Int
+        }
+
+        type Foo {
+            bar: String
+        }
+
+        directive @foo on FIELD
+        GRAPHQL);
+
+        $restored = DocumentAST::fromArray($documentAST->toArray());
+        // Accessing one type by name hydrates it, while the others stay in their array form.
+        $this->assertInstanceOf(ObjectTypeDefinitionNode::class, $restored->types['Foo']);
+
+        $this->assertSame($documentAST->toArray(), $restored->toArray());
+
+        // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
+        $once = unserialize(serialize($documentAST));
+        // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
+        $reserialized = unserialize(serialize($once));
+        $this->assertInstanceOf(DocumentAST::class, $reserialized);
+        $this->assertSame($documentAST->toArray(), $reserialized->toArray());
+    }
+
     public function testRootTypesDefaultToTheirNames(): void
     {
         $documentAST = DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
