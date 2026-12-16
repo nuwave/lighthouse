@@ -116,7 +116,7 @@ GRAPHQL;
     protected function handleLimit(string $key, int $maxAttempts, float $decayMinutes, string $fieldReference): void
     {
         if ($this->limiter->tooManyAttempts($key, $maxAttempts)) {
-            throw new RateLimitException($fieldReference);
+            throw new RateLimitException($fieldReference, $this->limiter->availableIn($key));
         }
 
         $this->limiter->hit($key, (int) ($decayMinutes * 60));

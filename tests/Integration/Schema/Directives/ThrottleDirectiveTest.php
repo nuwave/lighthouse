@@ -79,7 +79,7 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
 
         $this->graphQL($query)->assertGraphQLError(
-            new RateLimitException('Query.foo'),
+            new RateLimitException('Query.foo', 60),
         );
     }
 
@@ -113,7 +113,7 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
 
         $this->graphQL($query)->assertGraphQLError(
-            new RateLimitException('Query.foo'),
+            new RateLimitException('Query.foo', 60),
         );
 
         // wait two minutes and assert that the limit is reset
@@ -122,6 +122,86 @@ final class ThrottleDirectiveTest extends TestCase
         $this->graphQL($query)->assertJson([
             'data' => [
                 'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+    }
+
+    public function testNamedLimiterProvidesRetryAfter(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @throttle(name: "test")
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $rateLimiter = $this->app->make(RateLimiter::class);
+        $rateLimiter->for(
+            'test',
+            static fn (): Limit => Limit::perMinute(1),
+        );
+
+        $knownDate = Carbon::createStrict(2020, 1, 1, 1); // arbitrary known date
+        $this->travelTo($knownDate);
+
+        $this->graphQL($query)->assertJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $this->travel(20)->seconds();
+
+        $this->graphQL($query)->assertJson([
+            'errors' => [
+                [
+                    'message' => (new RateLimitException('Query.foo', 60))->getMessage(),
+                    'extensions' => [
+                        RateLimitException::RETRY_AFTER => 40,
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    public function testInlineLimiterProvidesRetryAfter(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @throttle(maxAttempts: 1, decayMinutes: 0.5)
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $knownDate = Carbon::createStrict(2020, 1, 1, 1); // arbitrary known date
+        $this->travelTo($knownDate);
+
+        $this->graphQL($query)->assertJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $this->travel(10)->seconds();
+
+        $this->graphQL($query)->assertJson([
+            'errors' => [
+                [
+                    'message' => (new RateLimitException('Query.foo', 60))->getMessage(),
+                    'extensions' => [
+                        RateLimitException::RETRY_AFTER => 20,
+                    ],
+                ],
             ],
         ]);
     }
@@ -151,7 +231,7 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
 
         $this->graphQL(query: $query, headers: ['REMOTE_ADDR' => $ip])->assertGraphQLError(
-            new RateLimitException('Query.foo'),
+            new RateLimitException('Query.foo', 60),
         );
 
         $this->graphQL(query: $query, headers: ['REMOTE_ADDR' => $ip2])->assertJson([
