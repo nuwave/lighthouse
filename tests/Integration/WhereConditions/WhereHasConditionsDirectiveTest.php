@@ -668,7 +668,7 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
 
         $queries = [];
         DB::listen(static function (QueryExecuted $query) use (&$queries): void {
-            $queries[] = str_replace(['`', '"'], '', $query->sql);
+            $queries[] = self::withoutIdentifierQuotes($query->sql);
         });
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'

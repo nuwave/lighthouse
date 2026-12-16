@@ -49,6 +49,11 @@ abstract class DBTestCase extends TestCase
         $config->set('database.connections.' . self::ALTERNATE_CONNECTION, $this->connectionOptions());
     }
 
+    protected static function withoutIdentifierQuotes(string $sql): string
+    {
+        return str_replace(['`', '"'], '', $sql);
+    }
+
     /** @return array<string> */
     protected function tableNames(): array
     {
