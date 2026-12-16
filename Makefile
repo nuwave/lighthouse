@@ -25,7 +25,7 @@ php-cs-fixer: ## Format code with php-cs-fixer
 	docker compose run --rm --no-deps php vendor/bin/php-cs-fixer fix
 
 .PHONY: prettier
-prettier: ## Format code with prettier
+prettier: docs/node_modules ## Format code with prettier
 	docker compose run --rm node-docs yarn run prettify
 
 .PHONY: stan
@@ -87,7 +87,7 @@ release: ## Prepare the docs for a new release
 	rm -rf docs/6 && cp -r docs/master docs/6
 
 .PHONY: docs
-docs: ## Render the docs in a development server
+docs: docs/node_modules ## Render the docs in a development server
 	docker compose run --rm --service-ports node-docs yarn run start
 
 docs/node_modules: docs/package.json docs/yarn.lock ## Install yarn dependencies
