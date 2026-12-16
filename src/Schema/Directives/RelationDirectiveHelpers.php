@@ -63,12 +63,14 @@ trait RelationDirectiveHelpers
      */
     protected function qualifyPath(array $args, ResolveInfo $resolveInfo): array
     {
-        // Includes the field we are loading the relation for
         $path = $resolveInfo->path;
+        $responseName = array_pop($path);
 
-        // In case we have no args, we can combine eager loads that are the same
-        if ($args === []) {
-            array_pop($path);
+        // The dots keep these apart from response names chosen by the client
+        if ($args !== []) {
+            $path[] = "{$resolveInfo->parentType->name}.{$resolveInfo->fieldName}.{$responseName}";
+        } elseif (ResolveInfo::wouldApplyFieldBuilderDirectives($resolveInfo)) {
+            $path[] = "{$resolveInfo->parentType->name}.{$resolveInfo->fieldName}";
         }
 
         // Each relation must be loaded separately

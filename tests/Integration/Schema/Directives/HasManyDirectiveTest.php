@@ -2,13 +2,17 @@
 
 namespace Tests\Integration\Schema\Directives;
 
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Pagination\PaginationArgs;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Comment;
+use Tests\Utils\Models\Location;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
@@ -1549,5 +1553,351 @@ final class HasManyDirectiveTest extends DBTestCase
             foo: String
         }
         GRAPHQL);
+    }
+
+    #[DataProvider('fieldFiltersAndSelectionOrders')]
+    public function testAppliesFieldFilterWhenAnotherFieldLoadsTheSameRelation(string $filter, string $query): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<GRAPHQL
+        type Query {
+            user: User! @first
+        }
+
+        type User {
+            tasksLoaded: Boolean! @with(relation: "tasks") @method
+            allTasks: [Task!]! @hasMany(relation: "tasks")
+            visibleTasks: [Task!]! @hasMany(relation: "tasks") {$filter}
+        }
+
+        type Task {
+            name: String!
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        foreach (['visible', 'hidden'] as $name) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->name = $name;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'user' => [
+                    'tasksLoaded' => true,
+                    'allTasks' => [
+                        ['name' => 'visible'],
+                        ['name' => 'hidden'],
+                    ],
+                    'visibleTasks' => [
+                        ['name' => 'visible'],
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    /** @return iterable<array{string, string}> */
+    public static function fieldFiltersAndSelectionOrders(): iterable
+    {
+        $visibleTasksBuilder = self::qualifyTestResolver('visibleTasks');
+        $builder = "@builder(method: \"{$visibleTasksBuilder}\")";
+
+        yield '@where, @with first' => ['@where(key: "name", value: "visible")', /** @lang GraphQL */ '{ user { tasksLoaded visibleTasks { name } allTasks { name } } }'];
+        yield '@where, unfiltered @hasMany first' => ['@where(key: "name", value: "visible")', /** @lang GraphQL */ '{ user { allTasks { name } visibleTasks { name } tasksLoaded } }'];
+        yield '@where, filtered @hasMany first' => ['@where(key: "name", value: "visible")', /** @lang GraphQL */ '{ user { visibleTasks { name } tasksLoaded allTasks { name } } }'];
+        yield '@eq, @with first' => ['@eq(key: "name", value: "visible")', /** @lang GraphQL */ '{ user { tasksLoaded visibleTasks { name } allTasks { name } } }'];
+        yield '@eq, unfiltered @hasMany first' => ['@eq(key: "name", value: "visible")', /** @lang GraphQL */ '{ user { allTasks { name } visibleTasks { name } tasksLoaded } }'];
+        yield '@eq, filtered @hasMany first' => ['@eq(key: "name", value: "visible")', /** @lang GraphQL */ '{ user { visibleTasks { name } tasksLoaded allTasks { name } } }'];
+        yield '@builder, @with first' => [$builder, /** @lang GraphQL */ '{ user { tasksLoaded visibleTasks { name } allTasks { name } } }'];
+        yield '@builder, unfiltered @hasMany first' => [$builder, /** @lang GraphQL */ '{ user { allTasks { name } visibleTasks { name } tasksLoaded } }'];
+        yield '@builder, filtered @hasMany first' => [$builder, /** @lang GraphQL */ '{ user { visibleTasks { name } tasksLoaded allTasks { name } } }'];
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>  $builder
+     *
+     * @return \Illuminate\Database\Eloquent\Builder<\Tests\Utils\Models\Task>
+     */
+    public static function visibleTasks(EloquentBuilder $builder): EloquentBuilder
+    {
+        return $builder->where('name', 'visible');
+    }
+
+    #[DataProvider('ownAndAllCommentsSelectionOrders')]
+    public function testAppliesWhereAuthWhenAnotherFieldLoadsTheSameRelation(string $query): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            post: Post! @first
+        }
+
+        type Post {
+            allComments: [Comment!]! @hasMany(relation: "comments")
+            ownComments: [Comment!]! @hasMany(relation: "comments") @whereAuth(relation: "user")
+        }
+
+        type Comment {
+            comment: String!
+        }
+        GRAPHQL;
+
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+
+        $me = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $me);
+
+        $other = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $other);
+
+        foreach (['mine' => $me, 'other' => $other] as $text => $author) {
+            $comment = factory(Comment::class)->make();
+            $this->assertInstanceOf(Comment::class, $comment);
+            $comment->comment = $text;
+            $comment->post()->associate($post);
+            $comment->user()->associate($author);
+            $comment->save();
+        }
+
+        $this->be($me);
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'post' => [
+                    'allComments' => [
+                        ['comment' => 'mine'],
+                        ['comment' => 'other'],
+                    ],
+                    'ownComments' => [
+                        ['comment' => 'mine'],
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function ownAndAllCommentsSelectionOrders(): iterable
+    {
+        yield 'unfiltered first' => [/** @lang GraphQL */ '{ post { allComments { comment } ownComments { comment } } }'];
+        yield 'filtered first' => [/** @lang GraphQL */ '{ post { ownComments { comment } allComments { comment } } }'];
+    }
+
+    #[DataProvider('protectedTasksDirectives')]
+    public function testAppliesFieldFilterWhenAProtectedFieldLoadsTheSameRelation(string $protection): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<GRAPHQL
+        type Query {
+            users: [User!]! @all
+        }
+
+        type User {
+            tasks: [Task!] @hasMany {$protection}
+            easyTasks: [Task!]! @hasMany(relation: "tasks") @where(key: "difficulty", value: 1)
+        }
+
+        type Task {
+            name: String!
+        }
+        GRAPHQL;
+
+        Gate::define('viewOwnTasks', static fn (User $viewer, User $owner): bool => $viewer->is($owner));
+        Gate::define('never', static fn (): bool => false);
+
+        $alice = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $alice);
+
+        $bob = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $bob);
+
+        foreach (['alice easy' => [$alice, 1], 'alice hard' => [$alice, 2], 'bob easy' => [$bob, 1], 'bob hard' => [$bob, 2]] as $name => [$user, $difficulty]) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->name = $name;
+            $task->difficulty = $difficulty;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->be($alice);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            users {
+                tasks {
+                    name
+                }
+                easyTasks {
+                    name
+                }
+            }
+        }
+        GRAPHQL)
+            ->assertJsonPath('data.users.0.easyTasks', [['name' => 'alice easy']])
+            ->assertJsonPath('data.users.1.tasks', null)
+            ->assertJsonPath('data.users.1.easyTasks', [['name' => 'bob easy']]);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function protectedTasksDirectives(): iterable
+    {
+        yield '@canRoot allows only the own tasks' => ['@canRoot(ability: "viewOwnTasks")'];
+        yield '@canResolved denies all tasks after resolving' => ['@canResolved(ability: "never")'];
+    }
+
+    public function testSharesBatchBetweenAliasesOfAFilteredField(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            users: [User!]! @all
+        }
+
+        type User {
+            visibleTasks: [Task!]! @hasMany(relation: "tasks") @where(key: "name", value: "visible")
+        }
+
+        type Task {
+            name: String!
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        foreach (['visible', 'hidden'] as $name) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->name = $name;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $queryCount = 0;
+        $this->countQueries($queryCount);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            users {
+                first: visibleTasks {
+                    name
+                }
+                second: visibleTasks {
+                    name
+                }
+            }
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'users' => [
+                    [
+                        'first' => [
+                            ['name' => 'visible'],
+                        ],
+                        'second' => [
+                            ['name' => 'visible'],
+                        ],
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertSame(2, $queryCount);
+    }
+
+    public function testAppliesFieldFilterWhenAliasesSpellOutItsParentTypeAndField(): void
+    {
+        $this->mockResolver(static fn (User $user): User => $user);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            user: User! @first
+        }
+
+        type User {
+            self: User! @mock
+            tasks: [Task!]! @hasMany
+            visibleTasks: [Task!]! @hasMany(relation: "tasks") @where(key: "name", value: "visible")
+        }
+
+        type Task {
+            name: String!
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        foreach (['visible', 'hidden'] as $name) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->name = $name;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            user {
+                User: self {
+                    visibleTasks: self {
+                        tasks {
+                            name
+                        }
+                    }
+                }
+                visibleTasks {
+                    name
+                }
+            }
+        }
+        GRAPHQL)->assertJsonPath('data.user.visibleTasks', [['name' => 'visible']]);
+    }
+
+    public function testSeparatesBatchesOfNestedSelectionsWithAndWithoutArgs(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            locations: [Location!]! @all
+        }
+
+        type Location {
+            id: Int!
+            children(id: Int @eq): [Location!]! @hasMany @where(key: "id", operator: ">", value: 0)
+        }
+        GRAPHQL;
+
+        $root = factory(Location::class)->create();
+        $this->assertInstanceOf(Location::class, $root);
+
+        $child = factory(Location::class)->make();
+        $this->assertInstanceOf(Location::class, $child);
+        $child->parent()->associate($root);
+        $child->save();
+
+        $grandchild = factory(Location::class)->make();
+        $this->assertInstanceOf(Location::class, $grandchild);
+        $grandchild->parent()->associate($child);
+        $grandchild->save();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            query ($childId: Int!) {
+                locations {
+                    c: children(id: $childId) {
+                        c: children {
+                            id
+                        }
+                    }
+                }
+            }
+            GRAPHQL, [
+            'childId' => $child->id,
+        ])
+            ->assertGraphQLErrorFree()
+            ->assertJsonPath('data.locations.0.c.0.c', [['id' => $grandchild->id]]);
     }
 }

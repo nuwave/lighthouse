@@ -2,8 +2,10 @@
 
 namespace Tests\Integration\Schema\Directives;
 
+use Illuminate\Support\Facades\Gate;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\GlobalId\GlobalId;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Activity;
 use Tests\Utils\Models\Comment;
@@ -468,5 +470,145 @@ final class WithDirectiveTest extends DBTestCase
             foo: Int @with(relation: "tasks")
         }
         GRAPHQL);
+    }
+
+    #[DataProvider('taskCountAndVisibleTasksSelectionOrders')]
+    public function testResolvesFromOwnRelationWhenAnotherFieldFiltersTheSameRelation(string $query): void
+    {
+        $this->mockResolver(static fn (User $user): int => $user->tasks->count());
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            user: User! @first
+        }
+
+        type User {
+            taskCount: Int! @with(relation: "tasks") @mock
+            visibleTasks: [Task!]! @hasMany(relation: "tasks") @where(key: "name", value: "visible")
+        }
+
+        type Task {
+            name: String!
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        foreach (['visible', 'hidden'] as $name) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->name = $name;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'user' => [
+                    'taskCount' => 2,
+                    'visibleTasks' => [
+                        ['name' => 'visible'],
+                    ],
+                ],
+            ],
+        ]);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function taskCountAndVisibleTasksSelectionOrders(): iterable
+    {
+        yield 'unfiltered first' => [/** @lang GraphQL */ '{ user { taskCount visibleTasks { name } } }'];
+        yield 'filtered first' => [/** @lang GraphQL */ '{ user { visibleTasks { name } taskCount } }'];
+    }
+
+    public function testSharesBatchWithUnfilteredFieldOfTheSameRelation(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            users: [User!]! @all
+        }
+
+        type User {
+            tasksLoaded: Boolean! @with(relation: "tasks") @method
+            tasks: [Task!]! @hasMany
+        }
+
+        type Task {
+            id: ID!
+        }
+        GRAPHQL;
+
+        foreach (factory(User::class, 2)->create() as $user) {
+            $this->assertInstanceOf(User::class, $user);
+
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $queryCount = 0;
+        $this->countQueries($queryCount);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            users {
+                tasksLoaded
+                tasks {
+                    id
+                }
+            }
+        }
+        GRAPHQL)->assertJsonCount(2, 'data.users');
+
+        $this->assertSame(2, $queryCount);
+    }
+
+    public function testAppliesScopesWhenADeniedFieldLoadsTheSameRelation(): void
+    {
+        $this->mockResolver(static fn (User $user): int => $user->tasks->count());
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            user: User! @first
+        }
+
+        type User {
+            completedTaskCount: Int! @with(relation: "tasks", scopes: ["completed"]) @mock
+            tasks: [Task!] @hasMany @canResolved(ability: "never")
+        }
+
+        type Task {
+            name: String!
+        }
+        GRAPHQL;
+
+        Gate::define('never', static fn (): bool => false);
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+        $this->be($user);
+
+        foreach ([now(), null] as $completedAt) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->completed_at = $completedAt;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            user {
+                completedTaskCount
+                tasks {
+                    name
+                }
+            }
+        }
+        GRAPHQL)
+            ->assertGraphQLErrorMessage('This action is unauthorized.')
+            ->assertJsonPath('data.user.completedTaskCount', 1);
     }
 }
