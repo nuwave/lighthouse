@@ -1555,6 +1555,7 @@ final class HasManyDirectiveTest extends DBTestCase
         GRAPHQL);
     }
 
+    /** @dataProvider fieldFiltersAndSelectionOrders */
     #[DataProvider('fieldFiltersAndSelectionOrders')]
     public function testAppliesFieldFilterWhenAnotherFieldLoadsTheSameRelation(string $filter, string $query): void
     {
@@ -1628,6 +1629,7 @@ final class HasManyDirectiveTest extends DBTestCase
         return $builder->where('name', 'visible');
     }
 
+    /** @dataProvider ownAndAllCommentsSelectionOrders */
     #[DataProvider('ownAndAllCommentsSelectionOrders')]
     public function testAppliesWhereAuthWhenAnotherFieldLoadsTheSameRelation(string $query): void
     {
@@ -1688,6 +1690,7 @@ final class HasManyDirectiveTest extends DBTestCase
         yield 'filtered first' => [/** @lang GraphQL */ '{ post { ownComments { comment } allComments { comment } } }'];
     }
 
+    /** @dataProvider protectedTasksDirectives */
     #[DataProvider('protectedTasksDirectives')]
     public function testAppliesFieldFilterWhenAProtectedFieldLoadsTheSameRelation(string $protection): void
     {

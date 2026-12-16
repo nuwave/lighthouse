@@ -472,6 +472,7 @@ final class WithDirectiveTest extends DBTestCase
         GRAPHQL);
     }
 
+    /** @dataProvider taskCountAndVisibleTasksSelectionOrders */
     #[DataProvider('taskCountAndVisibleTasksSelectionOrders')]
     public function testResolvesFromOwnRelationWhenAnotherFieldFiltersTheSameRelation(string $query): void
     {

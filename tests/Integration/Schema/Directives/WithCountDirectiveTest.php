@@ -134,6 +134,7 @@ final class WithCountDirectiveTest extends DBTestCase
         GRAPHQL);
     }
 
+    /** @dataProvider tasksLoadedAndTaskCountSelectionOrders */
     #[DataProvider('tasksLoadedAndTaskCountSelectionOrders')]
     public function testLoadsCountSeparatelyFromTheSameRelation(string $query): void
     {
@@ -176,6 +177,7 @@ final class WithCountDirectiveTest extends DBTestCase
         yield 'count first' => [/** @lang GraphQL */ '{ user { taskCount tasksLoaded } }'];
     }
 
+    /** @dataProvider completedCountAndAllCountSelectionOrders */
     #[DataProvider('completedCountAndAllCountSelectionOrders')]
     public function testResolvesFromOwnCountWhenAnotherFieldCountsTheSameRelation(string $query): void
     {
