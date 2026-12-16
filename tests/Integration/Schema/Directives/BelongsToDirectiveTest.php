@@ -6,6 +6,7 @@ use Tests\DBTestCase;
 use Tests\Utils\Models\Company;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Product;
+use Tests\Utils\Models\Task;
 use Tests\Utils\Models\Team;
 use Tests\Utils\Models\User;
 
@@ -608,5 +609,52 @@ final class BelongsToDirectiveTest extends DBTestCase
                 ],
             ]);
         });
+    }
+
+    public function testDoesNotShortcutForeignKeyIfFieldHasScopes(): void
+    {
+        config(['lighthouse.shortcut_foreign_key_selection' => true]);
+
+        $task = factory(Task::class)->make();
+        $this->assertInstanceOf(Task::class, $task);
+        $task->completed_at = null;
+        $task->save();
+
+        $post = factory(Post::class)->make();
+        $this->assertInstanceOf(Post::class, $post);
+        $post->task()->associate($task);
+        $post->save();
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Task {
+            id: ID!
+        }
+
+        type Post {
+            task: Task @belongsTo(scopes: ["completed"])
+        }
+
+        type Query {
+            post(id: ID! @eq): Post @find
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        query ($id: ID!) {
+            post(id: $id) {
+                task {
+                    id
+                }
+            }
+        }
+        GRAPHQL, [
+            'id' => $post->id,
+        ])->assertJson([
+            'data' => [
+                'post' => [
+                    'task' => null,
+                ],
+            ],
+        ]);
     }
 }

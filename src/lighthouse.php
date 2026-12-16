@@ -386,6 +386,7 @@ return [
     |
     | If set to true, Lighthouse will shortcut queries where the client selects only the foreign key pointing to a related model.
     | Only works if the related model's primary key field is called exactly `id` for every type in your schema.
+    | It does not check that the related row exists or passes the global scopes of the related model, such as soft deletes, so clients may see ids of rows those scopes hide.
     |
     */
 
