@@ -270,9 +270,9 @@ class Utils
     /**
      * Unserialize, instantiating only the given classes and those in the config option lighthouse.serializable_classes.
      *
-     * @param  array<class-string>  $requiredClasses
+     * @param  array<class-string>  $allowedClasses
      */
-    public static function unserializeAllowing(string $serialized, array $requiredClasses): mixed
+    public static function unserializeAllowing(string $serialized, array $allowedClasses): mixed
     {
         $serializableClasses = Container::getInstance()
             ->make(ConfigRepository::class)
@@ -281,7 +281,7 @@ class Utils
 
         // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
         $unserialized = unserialize($serialized, [
-            'allowed_classes' => [...$requiredClasses, ...$serializableClasses],
+            'allowed_classes' => [...$allowedClasses, ...$serializableClasses],
         ]);
         self::assertRestored($unserialized);
 
@@ -289,16 +289,16 @@ class Utils
     }
 
     /** Throw if the value is or contains an object of a class unserialize() did not allow. */
-    public static function assertRestored(mixed $value): void
+    public static function assertRestored(mixed $unserialized): void
     {
-        if ($value instanceof \__PHP_Incomplete_Class) {
-            $class = ((array) $value)['__PHP_Incomplete_Class_Name'];
-            throw new \Exception("Can not restore an object of a class that is not in the config option serializable_classes of lighthouse.php, or of cache.php for cache storage: {$class}.");
+        if ($unserialized instanceof \__PHP_Incomplete_Class) {
+            $class = ((array) $unserialized)['__PHP_Incomplete_Class_Name'];
+            throw new \UnexpectedValueException("Can not restore an object of class {$class}, add it to the config option lighthouse.serializable_classes, or to cache.serializable_classes when using cache storage.");
         }
 
-        if (is_array($value)) {
-            foreach ($value as $nestedValue) {
-                self::assertRestored($nestedValue);
+        if (is_array($unserialized)) {
+            foreach ($unserialized as $nestedUnserialized) {
+                self::assertRestored($nestedUnserialized);
             }
         }
     }

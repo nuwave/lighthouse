@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Execution;
 
 use Illuminate\Contracts\Database\ModelIdentifier;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Queue\SerializesAndRestoresModelIdentifiers;
 use Illuminate\Support\Arr;
@@ -45,6 +46,16 @@ class ContextSerializer implements SerializesContext
             'request' => $rawRequest,
             'user' => $rawUser
         ] = Utils::unserializeAllowing($context, [ModelIdentifier::class]);
+
+        if ($rawUser instanceof ModelIdentifier) {
+            if (
+                $rawUser->class === null
+                || ! is_a($rawUser->class, Model::class, true)
+                || $rawUser->collectionClass !== null
+            ) {
+                throw new \UnexpectedValueException("Expected the serialized user to identify a single Eloquent model, got: {$rawUser->class}.");
+            }
+        }
 
         if ($rawRequest) {
             $request = new Request(

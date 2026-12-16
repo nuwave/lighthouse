@@ -117,6 +117,7 @@ final class RedisStorageManagerTest extends TestCase
 
         $storage = $this->app->make(RedisStorageManager::class);
 
+        $this->expectException(\UnexpectedValueException::class);
         $this->expectExceptionMessage(Gadget::class);
         $storage->subscriberByChannel('planted');
     }
@@ -128,6 +129,7 @@ final class RedisStorageManagerTest extends TestCase
 
         $storage = $this->app->make(RedisStorageManager::class);
 
+        $this->expectException(\UnexpectedValueException::class);
         $this->expectExceptionMessage(Gadget::class);
         $storage->subscribersByTopic('TASK_CREATED');
     }

@@ -110,10 +110,11 @@ class Subscriber
         $this->channel = $data['channel'];
         $this->topic = $data['topic'];
 
-        $documentNode = AST::fromArray(
-            // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
-            unserialize($data['query'], ['allowed_classes' => false]),
-        );
+        // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
+        $query = unserialize($data['query'], ['allowed_classes' => false]);
+        Utils::assertRestored($query);
+
+        $documentNode = AST::fromArray($query);
         assert($documentNode instanceof DocumentNode, 'We know the type since it is set during construction and serialized.');
 
         $this->socket_id = $data['socket_id'];

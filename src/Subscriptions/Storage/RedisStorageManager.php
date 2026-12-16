@@ -79,15 +79,15 @@ class RedisStorageManager implements StoresSubscriptions
 
         $subscribersCollection = (new Collection($subscribers))
             ->filter()
-            ->map(function (?string $subscriber) use (&$missingKeys): ?Subscriber {
+            ->map(function (?string $serializedSubscriber) use (&$missingKeys): ?Subscriber {
                 // Some entries may be expired.
-                if ($subscriber === null) {
+                if ($serializedSubscriber === null) {
                     return null;
                 }
 
                 // Other entries may contain invalid values.
                 try {
-                    $subscriber = $this->unserializeSubscriber($subscriber);
+                    $subscriber = $this->unserializeSubscriber($serializedSubscriber);
                     if ($subscriber === null) {
                         return null;
                     }

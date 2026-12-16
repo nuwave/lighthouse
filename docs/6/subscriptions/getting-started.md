@@ -42,13 +42,12 @@ The easiest way to expire subscriptions automatically is to use the env `LIGHTHO
 
 Lighthouse stores subscribers and their context with PHP serialization.
 When it reads them back, it only instantiates allowed classes.
-This prevents code execution by anyone who can write to the storage, for example through an exposed Redis.
-With the cache storage, Laravel's cache reads the subscriber itself.
-Restrict it through `serializable_classes` in `config/cache.php`, listing `Nuwave\Lighthouse\Subscriptions\Subscriber` and the classes of objects in subscription arguments.
+This keeps anyone who can write to the storage, for example through an exposed Redis, from injecting arbitrary PHP objects.
+Still require authentication for Redis and allow access only from your application.
 
 Lighthouse always allows its own subscriber, references to Eloquent models and PHP enums.
-Reading an object of another class throws an exception that names the class.
-Add the classes of other objects your subscribers carry to `serializable_classes` in `lighthouse.php`, such as custom scalar values in arguments, request attributes and users that are not Eloquent models:
+Add the classes of other objects your subscribers carry to `serializable_classes` in `lighthouse.php`.
+Such objects are custom scalar values in arguments, request attributes and users that are not Eloquent models:
 
 ```php
 'serializable_classes' => [
@@ -56,6 +55,12 @@ Add the classes of other objects your subscribers carry to `serializable_classes
     App\Money::class,
 ],
 ```
+
+Reading an object of another class in the arguments, the request attributes or the user throws an exception that names the class.
+Lighthouse does not check inside allowed objects, so also add the classes of objects they hold.
+
+With the cache storage, Laravel's cache reads the subscriber, and this option only covers its context.
+Restrict the cache through `serializable_classes` in `config/cache.php`, listing `Nuwave\Lighthouse\Subscriptions\Subscriber`, `Illuminate\Support\Collection` for topics and the classes of objects in subscription arguments.
 
 ## Encrypted Subscriptions
 

@@ -101,12 +101,14 @@ final class SubscriberTest extends TestCase
 
     public function testUnserializeRejectsObjectPlantedInQuery(): void
     {
-        $this->expectException(\TypeError::class);
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage(Gadget::class);
         $this->unserializeSubscriber(query: serialize(new Gadget()), args: []);
     }
 
     public function testUnserializeRejectsObjectPlantedInArgs(): void
     {
+        $this->expectException(\UnexpectedValueException::class);
         $this->expectExceptionMessage(Gadget::class);
         $this->unserializeSubscriber(query: serialize([]), args: ['planted' => new Gadget()]);
     }

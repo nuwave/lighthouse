@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Subscriptions;
 
+use Illuminate\Contracts\Database\ModelIdentifier;
 use Illuminate\Http\Request;
 use Nuwave\Lighthouse\Execution\ContextFactory;
 use Nuwave\Lighthouse\Execution\ContextSerializer;
@@ -51,6 +52,7 @@ final class SerializerTest extends DBTestCase
     {
         $serializer = new ContextSerializer(new ContextFactory());
 
+        $this->expectException(\UnexpectedValueException::class);
         $this->expectExceptionMessage(Gadget::class);
         $serializer->unserialize(serialize([
             'request' => [
@@ -63,6 +65,19 @@ final class SerializerTest extends DBTestCase
                 'content' => '',
             ],
             'user' => null,
+        ]));
+    }
+
+    public function testUnserializeRejectsUserIdentifyingOtherClass(): void
+    {
+        $serializer = new ContextSerializer(new ContextFactory());
+
+        $this->expectException(\UnexpectedValueException::class);
+        $this->expectExceptionMessage(Gadget::class);
+        $serializer->unserialize(serialize([
+            'request' => null,
+            // @phpstan-ignore argument.type (forged by whoever writes to the storage)
+            'user' => new ModelIdentifier(Gadget::class, 1, [], null),
         ]));
     }
 }

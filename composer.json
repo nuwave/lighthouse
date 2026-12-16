@@ -69,6 +69,9 @@
         "rector/rector": "^1.2.10 || ^2.5.7",
         "thecodingmachine/phpstan-safe-rule": "^1.2"
     },
+    "conflict": {
+        "nesbot/carbon": "<2.72.6 || >=3.0.0 <3.8.4"
+    },
     "suggest": {
         "ext-protobuf": "Improve protobuf serialization performance (used for tracing)",
         "google/protobuf": "Required when using the tracing driver federated-tracing",
