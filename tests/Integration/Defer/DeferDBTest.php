@@ -48,7 +48,7 @@ final class DeferDBTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $chunks = $this->streamGraphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -61,7 +61,7 @@ final class DeferDBTest extends DBTestCase
         }
         GRAPHQL);
 
-        $this->assertSame(1, $queryCount);
+        $this->assertQueryCountMatches(1);
         $this->assertCount(2, $chunks);
 
         $deferredUser = $chunks[0];
@@ -107,7 +107,7 @@ final class DeferDBTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $chunks = $this->streamGraphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -123,7 +123,7 @@ final class DeferDBTest extends DBTestCase
         }
         GRAPHQL);
 
-        $this->assertSame(2, $queryCount);
+        $this->assertQueryCountMatches(2);
         $this->assertCount(3, $chunks);
 
         $deferredUser = $chunks[0];
@@ -178,7 +178,7 @@ final class DeferDBTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $chunks = $this->streamGraphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -194,7 +194,7 @@ final class DeferDBTest extends DBTestCase
         }
         GRAPHQL);
 
-        $this->assertSame(2, $queryCount);
+        $this->assertQueryCountMatches(2);
         $this->assertCount(3, $chunks);
 
         $deferredCompanies = $chunks[0];
