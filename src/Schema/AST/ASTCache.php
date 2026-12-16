@@ -71,12 +71,6 @@ class ASTCache
         unset(static::$loaded[$this->path()]);
     }
 
-    /** Forget all schema cache file contents kept in memory, the files on disk are not affected. */
-    public static function forgetLoaded(): void
-    {
-        static::$loaded = [];
-    }
-
     /** @param  callable(): DocumentAST  $build */
     public function fromCacheOrBuild(callable $build): DocumentAST
     {
