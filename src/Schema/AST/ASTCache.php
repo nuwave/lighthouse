@@ -23,7 +23,9 @@ class ASTCache
      * Requiring the cache file each time would compile it and allocate the whole array again
      * when OPcache is not enabled for the worker, see https://github.com/nuwave/lighthouse/issues/2436.
      *
-     * @var array<string, array{fingerprint: string, astArray: array<mixed>}>
+     * Null marks a path loaded before whose file may have changed since.
+     *
+     * @var array<string, array{fingerprint: string, astArray: array<mixed>}|null>
      */
     protected static array $loaded = [];
 
@@ -60,19 +62,19 @@ class ASTCache
         $contents = /** @lang PHP */ "<?php return {$variable};";
 
         Utils::atomicPut(filesystem: $this->filesystem, path: $this->path(), contents: $contents);
-        unset(static::$loaded[$this->path()]);
+        static::$loaded[$this->path()] = null;
     }
 
     public function clear(): void
     {
         $this->filesystem->delete($this->path());
-        unset(static::$loaded[$this->path()]);
+        static::$loaded[$this->path()] = null;
     }
 
     /** Forget all schema cache file contents kept in memory, the files on disk are not affected. */
     public static function forgetLoaded(): void
     {
-        static::$loaded = [];
+        static::$loaded = array_fill_keys(array_keys(static::$loaded), null);
     }
 
     /** @param  callable(): DocumentAST  $build */
@@ -100,7 +102,7 @@ class ASTCache
     {
         $fingerprint = $this->fingerprint($path);
         if ($fingerprint === null) {
-            unset(static::$loaded[$path]);
+            static::$loaded[$path] = null;
 
             return null;
         }
@@ -110,15 +112,15 @@ class ASTCache
             return $loaded['astArray'];
         }
 
-        // OPcache may still hold a previous version of the file within opcache.revalidate_freq,
+        // OPcache may still hold a previous version of the file within opcache.revalidate_freq or with the same mtime,
         // which would then be kept in memory under the fingerprint of the new file
         if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, force: $loaded !== null);
+            opcache_invalidate($path, force: array_key_exists($path, static::$loaded));
         }
 
         $astArray = Utils::requireArrayOrForget($this->filesystem, $path);
         if ($astArray === null) {
-            unset(static::$loaded[$path]);
+            static::$loaded[$path] = null;
 
             return null;
         }

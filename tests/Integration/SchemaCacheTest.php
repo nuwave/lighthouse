@@ -5,6 +5,7 @@ namespace Tests\Integration;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Filesystem\Filesystem;
 use Nuwave\Lighthouse\Schema\AST\ASTBuilder;
+use Nuwave\Lighthouse\Schema\AST\ASTCache;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Support\Utils;
 use Tests\TestCase;
@@ -12,8 +13,10 @@ use Tests\TestsSchemaCache;
 use Tests\TestsSerialization;
 use Tests\Utils\Models\Comment;
 
+use function Safe\filemtime;
 use function Safe\ini_get;
 use function Safe\ini_set;
+use function Safe\touch;
 
 final class SchemaCacheTest extends TestCase
 {
@@ -175,6 +178,46 @@ final class SchemaCacheTest extends TestCase
 
         try {
             $this->testReloadsCacheFileWhenItChanges();
+        } finally {
+            ini_set('opcache.revalidate_freq', $revalidateFreq);
+            ini_set('opcache.file_update_protection', $fileUpdateProtection);
+        }
+    }
+
+    public function testReloadsCacheFileWithSameMtimeAfterForgettingWithOPcache(): void
+    {
+        if (! extension_loaded('Zend OPcache') || ! filter_var(ini_get('opcache.enable_cli'), FILTER_VALIDATE_BOOLEAN)) {
+            $this->markTestSkipped('Requires OPcache, e.g. run with -d opcache.enable_cli=1.');
+        }
+
+        $revalidateFreq = ini_set('opcache.revalidate_freq', '3600');
+        $fileUpdateProtection = ini_set('opcache.file_update_protection', '0');
+
+        try {
+            $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+            type Query {
+                foo: Int
+            }
+            GRAPHQL;
+            $this->cacheSchema();
+            $this->assertArrayNotHasKey('Bar', $this->freshDocumentAST()->types);
+
+            $path = $this->schemaCachePath();
+            $mtime = filemtime($path);
+            ASTCache::forgetLoaded();
+
+            $this->app->make(ASTCache::class)->set(DocumentAST::fromSource(/** @lang GraphQL */ <<<'GRAPHQL'
+            type Query {
+                foo: Int
+            }
+
+            type Bar {
+                baz: Int
+            }
+            GRAPHQL));
+            touch($path, $mtime);
+
+            $this->assertArrayHasKey('Bar', $this->freshDocumentAST()->types);
         } finally {
             ini_set('opcache.revalidate_freq', $revalidateFreq);
             ini_set('opcache.file_update_protection', $fileUpdateProtection);
