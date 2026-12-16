@@ -80,7 +80,7 @@ final class CanDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }
@@ -90,7 +90,7 @@ final class CanDirectiveDBTest extends DBTestCase
             ],
             'errors' => [
                 [
-                    'message' => 'No query results for model [Tests\Utils\Models\User] not-present',
+                    'message' => 'No query results for model [Tests\Utils\Models\User] 999',
                 ],
             ],
         ]);
@@ -123,7 +123,7 @@ final class CanDirectiveDBTest extends DBTestCase
         try {
             $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
             {
-                user(id: "not-present") {
+                user(id: "999") {
                     name
                 }
             }
@@ -158,7 +158,7 @@ final class CanDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }
@@ -430,7 +430,7 @@ final class CanDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 id
             }
         }
@@ -644,7 +644,7 @@ final class CanDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }

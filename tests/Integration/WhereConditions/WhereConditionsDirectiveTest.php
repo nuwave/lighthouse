@@ -985,7 +985,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
         $commentTwo->comment = 'none';
         $commentTwo->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
             users(
                 where: {
@@ -997,18 +997,14 @@ final class WhereConditionsDirectiveTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertExactJson([
-            'data' => [
-                'users' => [
-                    [
-                        'id' => (string) $secondUser->getKey(),
-                    ],
-                    [
-                        'id' => (string) $fourthUser->getKey(),
-                    ],
-                ],
+        GRAPHQL);
+        $this->assertEqualsCanonicalizing(
+            [
+                (string) $secondUser->getKey(),
+                (string) $fourthUser->getKey(),
             ],
-        ]);
+            $response->json('data.users.*.id'),
+        );
     }
 
     public function testHasAmount(): void

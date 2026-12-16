@@ -10,9 +10,11 @@ RUN apt-get update && \
         libzip-dev \
         zip \
         libicu-dev \
+        libpq-dev \
     && docker-php-ext-install \
         zip \
         pdo_mysql \
+        pdo_pgsql \
         intl \
         bcmath \
     && rm -rf /var/lib/apt/lists/* \

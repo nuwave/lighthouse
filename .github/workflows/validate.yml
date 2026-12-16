@@ -6,7 +6,7 @@ on:
       - master
 
 env:
-  REQUIRED_PHP_EXTENSIONS: mbstring, pdo_mysql, redis
+  REQUIRED_PHP_EXTENSIONS: mbstring, pdo_mysql, pdo_pgsql, redis
   LIGHTHOUSE_TEST_DB_PASSWORD: root
   LIGHTHOUSE_TEST_DB_HOST: 127.0.0.1
   LIGHTHOUSE_TEST_REDIS_HOST: 127.0.0.1
@@ -181,6 +181,50 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  phpunit-postgres:
+    name: PHPUnit on PostgreSQL
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: root
+          POSTGRES_PASSWORD: root
+          POSTGRES_DB: test
+        ports:
+          - 5432
+        options: --health-cmd="pg_isready" --health-interval=10s --health-timeout=5s --health-retries=3
+      redis:
+        image: redis:6
+        ports:
+          - 6379
+        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+          extensions: ${{ env.REQUIRED_PHP_EXTENSIONS }}
+          ini-values: zend.assertions=1
+
+      - name: "Cache composer dependencies"
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache
+          key: php-8.5-composer-^13
+
+      - run: composer require laravel/framework:^13 --no-interaction --prefer-dist --no-progress
+
+      - run: vendor/bin/phpunit
+        env:
+          LIGHTHOUSE_TEST_DB_DRIVER: pgsql
+          LIGHTHOUSE_TEST_DB_PORT: ${{ job.services.postgres.ports['5432'] }}
+          LIGHTHOUSE_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
 
   phpunit-opcache:
     name: PHPUnit with OPcache

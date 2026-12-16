@@ -32,10 +32,8 @@ abstract class DBTestCase extends TestCase
 
         // Ensure we start from a clean slate each time
         // We cannot use transactions, as they do not reset autoincrement
-        $databaseName = env('LIGHTHOUSE_TEST_DB_DATABASE') ?? 'lighthouse';
-        $columnName = "Tables_in_{$databaseName}";
-        foreach (DB::select('SHOW TABLES') as $table) {
-            DB::table($table->{$columnName})->truncate();
+        foreach ($this->tableNames() as $tableName) {
+            DB::table($tableName)->truncate();
         }
 
         $this->withFactories(__DIR__ . '/database/factories');
@@ -47,15 +45,27 @@ abstract class DBTestCase extends TestCase
 
         $config = $app->make(ConfigRepository::class);
         $config->set('database.default', self::DEFAULT_CONNECTION);
-        $config->set('database.connections.' . self::DEFAULT_CONNECTION, $this->mysqlOptions());
-        $config->set('database.connections.' . self::ALTERNATE_CONNECTION, $this->mysqlOptions());
+        $config->set('database.connections.' . self::DEFAULT_CONNECTION, $this->connectionOptions());
+        $config->set('database.connections.' . self::ALTERNATE_CONNECTION, $this->connectionOptions());
+    }
+
+    /** @return array<string> */
+    protected function tableNames(): array
+    {
+        return array_column(
+            match (DB::getDriverName()) {
+                'pgsql' => DB::select('SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()'),
+                default => DB::select('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = database()'),
+            },
+            'name',
+        );
     }
 
     /** @return array<string, mixed> */
-    protected function mysqlOptions(): array
+    protected function connectionOptions(): array
     {
         return [
-            'driver' => 'mysql',
+            'driver' => env('LIGHTHOUSE_TEST_DB_DRIVER', 'mysql'),
             'database' => env('LIGHTHOUSE_TEST_DB_DATABASE', 'test'),
             'username' => env('LIGHTHOUSE_TEST_DB_USERNAME', 'root'),
             'password' => env('LIGHTHOUSE_TEST_DB_PASSWORD', ''),

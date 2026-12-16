@@ -115,7 +115,7 @@ final class CanFindDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }
@@ -125,7 +125,7 @@ final class CanFindDirectiveDBTest extends DBTestCase
             ],
             'errors' => [
                 [
-                    'message' => 'No query results for model [Tests\Utils\Models\User] not-present',
+                    'message' => 'No query results for model [Tests\Utils\Models\User] 999',
                 ],
             ],
         ]);
@@ -158,7 +158,7 @@ final class CanFindDirectiveDBTest extends DBTestCase
         try {
             $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
             {
-                user(id: "not-present") {
+                user(id: "999") {
                     name
                 }
             }
@@ -195,7 +195,7 @@ final class CanFindDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }
@@ -264,7 +264,7 @@ final class CanFindDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }
