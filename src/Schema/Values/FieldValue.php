@@ -8,7 +8,6 @@ use Illuminate\Container\Container;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSetFactory;
 use Nuwave\Lighthouse\Execution\Resolved;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
-use Nuwave\Lighthouse\Execution\Utils\FieldPath;
 use Nuwave\Lighthouse\Schema\RootType;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 
@@ -22,12 +21,17 @@ use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 class FieldValue
 {
     /**
+     * Transformed arguments by the IDs of their field definition and field node, like graphql-php caches the arguments.
+     *
      * @var array<
-     *   string,
-     *   array{
-     *     0: array<string, mixed>,
-     *     1: \Nuwave\Lighthouse\Execution\Arguments\ArgumentSet,
-     *   }
+     *   int,
+     *   array<
+     *     int,
+     *     array{
+     *       0: array<string, mixed>,
+     *       1: \Nuwave\Lighthouse\Execution\Arguments\ArgumentSet,
+     *     }
+     *   >
      * >
      */
     protected static array $transformedResolveArgs = [];
@@ -163,9 +167,12 @@ class FieldValue
         }
 
         return function (mixed $root, array $baseArgs, GraphQLContext $context, BaseResolveInfo $baseResolveInfo) use ($resolver): mixed {
-            $key = static::transformedResolveArgsKey($baseResolveInfo);
+            $fieldDefinitionID = spl_object_id($baseResolveInfo->fieldDefinition);
+            $fieldNode = $baseResolveInfo->fieldNodes[0];
+            assert($fieldNode !== null, 'graphql-php resolves a field from at least one field node.');
+            $fieldNodeID = spl_object_id($fieldNode);
 
-            if (! isset(self::$transformedResolveArgs[$key])) {
+            if (! isset(self::$transformedResolveArgs[$fieldDefinitionID][$fieldNodeID])) {
                 $argumentSetFactory = Container::getInstance()->make(ArgumentSetFactory::class);
 
                 $argumentSet = $argumentSetFactory->fromResolveInfo($baseArgs, $baseResolveInfo);
@@ -175,29 +182,12 @@ class FieldValue
 
                 $args = $argumentSet->toArray();
 
-                self::$transformedResolveArgs[$key] = [$args, $argumentSet];
+                self::$transformedResolveArgs[$fieldDefinitionID][$fieldNodeID] = [$args, $argumentSet];
             } else {
-                [$args, $argumentSet] = self::$transformedResolveArgs[$key];
+                [$args, $argumentSet] = self::$transformedResolveArgs[$fieldDefinitionID][$fieldNodeID];
             }
 
             return ($resolver)($root, $args, $context, new ResolveInfo($baseResolveInfo, $argumentSet));
         };
-    }
-
-    /**
-     * Key the transformed arguments by the field nodes they come from.
-     *
-     * Items of a list resolve the same field nodes, so they share one entry.
-     * Fields with the same path may come from different parent types and field nodes, e.g. inline fragments on a union.
-     * The object IDs of the field nodes are unique while the cache lives, since it is cleared after each execution.
-     */
-    protected static function transformedResolveArgsKey(BaseResolveInfo $resolveInfo): string
-    {
-        $key = $resolveInfo->parentType->name . '|' . FieldPath::withoutLists($resolveInfo->path);
-        foreach ($resolveInfo->fieldNodes as $fieldNode) {
-            $key .= '|' . spl_object_id($fieldNode);
-        }
-
-        return $key;
     }
 }
