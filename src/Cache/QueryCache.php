@@ -82,12 +82,14 @@ class QueryCache
     protected function fromStoreOrParse(string $hash, \Closure $parse): DocumentNode
     {
         $store = $this->makeCacheStore();
-        // v2 holds arrays, which survive cache.serializable_classes
-        // Old workers still read DocumentNode from v1
+        // v2 holds arrays, which survive cache.serializable_classes and never run as code
+        // Old workers still read DocumentNode or PHP code from v1
         $key = "lighthouse:query:v2:{$hash}";
 
         $astArray = $store->get(key: $key);
-        if (is_array($astArray)) {
+        if (is_array($astArray)
+            && ($this->mode !== 'hybrid' || static::holdsOnlyPlainValues($astArray))
+        ) {
             $astInstance = AST::fromArray($astArray);
             assert($astInstance instanceof DocumentNode, 'The cached AST array is expected to convert to a DocumentNode.');
 
@@ -121,32 +123,26 @@ class QueryCache
     /** @param  \Closure(): DocumentNode  $parse */
     protected function fromHybridOrParse(string $hash, \Closure $parse): DocumentNode
     {
-        $path = $this->opcacheFilePath($hash);
+        return $this->fromOPcacheOrParse($hash, fn (): DocumentNode => $this->fromStoreOrParse($hash, $parse));
+    }
 
-        $query = $this->requireOPcacheFile($path);
-        if ($query !== null) {
-            return $query;
-        }
-
-        $store = $this->makeCacheStore();
-
-        $contents = $store->get(key: "lighthouse:query:{$hash}");
-        if (is_string($contents)) {
-            Utils::atomicPut(filesystem: $this->filesystem, path: $path, contents: $contents);
-
-            $query = $this->requireOPcacheFile($path);
-            if ($query !== null) {
-                return $query;
+    /**
+     * In hybrid mode, objects would reach var_export() as __set_state() calls.
+     *
+     * @param  array<mixed>  $astArray
+     */
+    protected static function holdsOnlyPlainValues(array $astArray): bool
+    {
+        foreach ($astArray as $astValue) {
+            $isPlain = is_array($astValue)
+                ? static::holdsOnlyPlainValues($astValue)
+                : $astValue === null || is_scalar($astValue);
+            if (! $isPlain) {
+                return false;
             }
         }
 
-        $query = $parse();
-
-        $contents = static::opcacheFileContents($query);
-        $store->put(key: "lighthouse:query:{$hash}", value: $contents, ttl: $this->ttl);
-        Utils::atomicPut(filesystem: $this->filesystem, path: $path, contents: $contents);
-
-        return $query;
+        return true;
     }
 
     protected function makeCacheStore(): CacheRepository
