@@ -10,7 +10,6 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
-use Nuwave\Lighthouse\Cache\QueryCache;
 use Nuwave\Lighthouse\GraphQL;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -182,6 +181,7 @@ final class QueryCacheTest extends TestCase
         $filesystem->assertExists($expectedFilePath);
     }
 
+    /** @dataProvider opcacheModes */
     #[DataProvider('opcacheModes')]
     public function testRejectsHashThatIsNotSha256(string $mode): void
     {
@@ -284,8 +284,8 @@ final class QueryCacheTest extends TestCase
         $queryInstance = Parser::parse($query);
 
         Cache::put(
-            key: "lighthouse:query:{$queryHash}",
-            value: QueryCache::opcacheFileContents($queryInstance),
+            key: "lighthouse:query:v2:{$queryHash}",
+            value: $queryInstance->toArray(),
         );
 
         $event = Event::fake();
@@ -375,7 +375,7 @@ final class QueryCacheTest extends TestCase
         $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
         $fileName = "lighthouse-query-{$queryHash}.php";
         $filesystem->put($fileName, '');
-        Cache::put(key: "lighthouse:query:{$queryHash}", value: '');
+        Cache::put(key: "lighthouse:query:v2:{$queryHash}", value: '');
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -388,6 +388,67 @@ final class QueryCacheTest extends TestCase
         ]);
 
         $this->assertIsArray(require $filesystem->path($fileName));
-        $this->assertNotSame('', Cache::get("lighthouse:query:{$queryHash}"));
+        $this->assertIsArray(Cache::get("lighthouse:query:v2:{$queryHash}"));
+    }
+
+    public function testNeverRunsCodeFromStoreInHybridMode(): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', 'hybrid');
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
+        $fileName = "lighthouse-query-{$queryHash}.php";
+        $plantedCode = '<?php throw new \\Exception("Code from the cache store ran.");';
+        Cache::put(key: "lighthouse:query:{$queryHash}", value: $plantedCode);
+        Cache::put(key: "lighthouse:query:v2:{$queryHash}", value: $plantedCode);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $contents = $filesystem->get($fileName);
+        $this->assertIsString($contents);
+        $this->assertStringNotContainsString($plantedCode, $contents);
+        $this->assertIsArray(require $filesystem->path($fileName));
+    }
+
+    public function testNeverWritesObjectsFromStoreInHybridMode(): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', 'hybrid');
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+        $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
+        $astArray = Parser::parse($query)->toArray();
+        $astArray['definitions'][0]['selectionSet']['selections'][0]['planted'] = new \ArrayObject();
+        Cache::put(key: "lighthouse:query:v2:{$queryHash}", value: $astArray);
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $contents = $filesystem->get("lighthouse-query-{$queryHash}.php");
+        $this->assertIsString($contents);
+        $this->assertStringNotContainsString('__set_state', $contents);
     }
 }

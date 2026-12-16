@@ -471,6 +471,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Serializable Classes
+    |--------------------------------------------------------------------------
+    |
+    | Classes Lighthouse may instantiate when it unserializes stored subscribers and contexts.
+    | Reading other objects throws, so writing to the storage does not grant code execution.
+    | Add the classes of objects in subscription arguments, request attributes and non-Eloquent users.
+    |
+    */
+
+    'serializable_classes' => [
+        Illuminate\Support\Carbon::class,
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
     | Defer
     |--------------------------------------------------------------------------
     |

@@ -27,6 +27,7 @@ class CacheKeyAndTagsGenerator implements CacheKeyAndTags
 
         if ($isPrivate && $user !== null) {
             $parts[] = 'auth';
+            $parts[] = $user::class;
             $parts[] = $user->getAuthIdentifier();
         }
 
