@@ -3,6 +3,7 @@
 namespace Tests\Integration\Execution\DataLoader;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Nuwave\Lighthouse\Cache\CacheKeyAndTagsGenerator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
@@ -144,7 +145,11 @@ final class RelationBatchLoaderTest extends DBTestCase
                 );
             });
 
-        $this->trackQueries();
+        // TODO use trackQueries() after dropping PHP 8.1, phpunit-query-count-assertions counts all connections from 1.2.4 on
+        $queryCount = 0;
+        DB::listen(static function () use (&$queryCount): void {
+            ++$queryCount;
+        });
 
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -160,7 +165,7 @@ final class RelationBatchLoaderTest extends DBTestCase
             ->assertJsonCount($alternateConnectionsPerUser, 'data.users.0.alternateConnections')
             ->assertJsonCount($alternateConnectionsPerUser, 'data.users.1.alternateConnections');
 
-        $this->assertQueryCountMatches(3);
+        $this->assertSame(3, $queryCount);
     }
 
     public function testDoesNotBatchloadRelationsWithNullDatabaseConnections(): void
