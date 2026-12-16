@@ -2,12 +2,15 @@
 
 namespace Nuwave\Lighthouse\Execution;
 
+use Illuminate\Contracts\Database\ModelIdentifier;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Queue\SerializesAndRestoresModelIdentifiers;
 use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Support\Contracts\CreatesContext;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Nuwave\Lighthouse\Support\Contracts\SerializesContext;
+use Nuwave\Lighthouse\Support\Utils;
 
 class ContextSerializer implements SerializesContext
 {
@@ -42,8 +45,21 @@ class ContextSerializer implements SerializesContext
         [
             'request' => $rawRequest,
             'user' => $rawUser
-            // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
-        ] = unserialize($context);
+        ] = Utils::unserializeAllowing($context, [ModelIdentifier::class]);
+
+        if ($rawUser instanceof ModelIdentifier) {
+            // Laravel 13 may store a morph alias in $class
+            $userClass = method_exists($rawUser, 'getClass') // @phpstan-ignore function.alreadyNarrowedType (depends on the used Laravel version)
+                ? $rawUser->getClass()
+                : $rawUser->class;
+            if (
+                $userClass === null
+                || ! is_a($userClass, Model::class, true)
+                || $rawUser->collectionClass !== null
+            ) {
+                throw new \UnexpectedValueException("Expected the serialized user to identify a single Eloquent model, got: {$userClass}.");
+            }
+        }
 
         if ($rawRequest) {
             $request = new Request(

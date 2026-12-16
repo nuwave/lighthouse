@@ -9,15 +9,12 @@ class ExceptionHandler implements SubscriptionExceptionHandler
     /** Handle authentication error. */
     public function handleAuthError(\Throwable $e): void
     {
-        // Do nothing....
+        report($e);
     }
 
     /** Handle broadcast error. */
     public function handleBroadcastError(\Throwable $e): void
     {
-        info('graphql.broadcast.exception', [
-            'message' => $e->getMessage(),
-            'stack' => $e->getTrace(),
-        ]);
+        report($e);
     }
 }
