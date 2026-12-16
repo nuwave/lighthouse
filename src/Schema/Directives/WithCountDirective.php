@@ -5,9 +5,11 @@ namespace Nuwave\Lighthouse\Schema\Directives;
 use GraphQL\Language\AST\FieldDefinitionNode;
 use GraphQL\Language\AST\InterfaceTypeDefinitionNode;
 use GraphQL\Language\AST\ObjectTypeDefinitionNode;
+use Illuminate\Database\Eloquent\Model;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\ModelsLoader\CountModelsLoader;
 use Nuwave\Lighthouse\Execution\ModelsLoader\ModelsLoader;
+use Nuwave\Lighthouse\Execution\ModelsLoader\RawCountModelsLoader;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Support\Contracts\FieldManipulator;
@@ -54,13 +56,30 @@ GRAPHQL;
     /**
      * @param  array<string, mixed>  $args
      *
-     * @return CountModelsLoader
+     * @return RawCountModelsLoader
      */
     protected function modelsLoader(mixed $parent, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): ModelsLoader
     {
-        return new CountModelsLoader(
+        return new RawCountModelsLoader(
             $this->relation(),
             $this->makeBuilderDecorator($parent, $args, $context, $resolveInfo),
         );
+    }
+
+    /**
+     * @param  array<string, mixed>  $args
+     *
+     * @return array<int, int|string>
+     */
+    protected function qualifyPath(array $args, ResolveInfo $resolveInfo): array
+    {
+        return [...parent::qualifyPath($args, $resolveInfo), '@withCount'];
+    }
+
+    protected function restoreLoaded(Model $parent, mixed $loaded): void
+    {
+        $countAttributeName = CountModelsLoader::countAttributeName($this->relation());
+        $parent->setRawAttributes(array_merge($parent->getAttributes(), [$countAttributeName => $loaded]));
+        $parent->syncOriginalAttribute($countAttributeName);
     }
 }

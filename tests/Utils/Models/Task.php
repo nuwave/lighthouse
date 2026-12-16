@@ -24,7 +24,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $guard
  * @property float|null $latitude
  * @property float|null $longitude
- * @property \Illuminate\Support\Carbon $completed_at
+ * @property \Illuminate\Support\Carbon|null $completed_at
  *
  * Timestamps
  * @property \Illuminate\Support\Carbon $created_at

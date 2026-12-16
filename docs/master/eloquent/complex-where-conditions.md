@@ -358,6 +358,85 @@ This query would retrieve all persons, no matter if they have a role or not:
 
 Lighthouse qualifies column names with the table of the related model, unless they already contain a table name.
 
+### @whereDoesntHaveConditions
+
+```graphql
+"""
+Allow clients to filter a query by the absence of a related model.
+A dynamically controlled `WHERE` condition applies to the relationship.
+"""
+directive @whereDoesntHaveConditions(
+  """
+  The Eloquent relationship that the conditions will be applied to.
+
+  This argument can be omitted if the argument name follows the naming convention `doesntHave{$RELATION}`.
+  For example, if the Eloquent relationship is named `posts`, the argument name must be `doesntHavePosts`.
+  """
+  relation: String
+
+  """
+  Restrict the allowed column names to a well-defined list.
+  This improves introspection capabilities and security.
+  Mutually exclusive with `columnsEnum`.
+  """
+  columns: [String!]
+
+  """
+  Use an existing enumeration type to restrict the allowed columns to a predefined list.
+  This allows you to re-use the same enum for multiple fields.
+  Mutually exclusive with `columns`.
+  """
+  columnsEnum: String
+
+  """
+  Reference a method that applies the client given conditions to the query builder.
+
+  Expected signature: `(
+      \Illuminate\Database\Query\Builder|\Illuminate\Database\Eloquent\Builder $builder,
+      array<string, mixed> $whereConditions
+  ): void`
+
+  Consists of two parts: a class name and a method name, separated by an `@` symbol.
+  If you pass only a class name, the method name defaults to `__invoke`.
+  """
+  handler: String = "\\Nuwave\\Lighthouse\\WhereConditions\\WhereConditionsHandler"
+) on ARGUMENT_DEFINITION
+```
+
+This directive works like [@whereHasConditions](#wherehasconditions), except that it filters for the absence of related models that match the conditions:
+
+```graphql
+type Query {
+  people(
+    doesntHaveRole: _
+      @whereDoesntHaveConditions(columns: ["name", "access_level"])
+  ): [Person!]! @all
+}
+```
+
+A query for persons who do not have a role with an access level of at least 5 looks like this:
+
+```graphql
+{
+  people(doesntHaveRole: { column: ACCESS_LEVEL, operator: GTE, value: 5 }) {
+    name
+  }
+}
+```
+
+The result also includes persons that do not have any role.
+To retrieve only those, use an empty object as argument value:
+
+```graphql
+{
+  people(doesntHaveRole: {}) {
+    name
+  }
+}
+```
+
+Using `null` as argument value does not have any effect on the query.
+
 ## Custom operator
 
 If Lighthouse's default `SQLOperator` does not fit your use case, you can register a custom operator class.
@@ -407,7 +486,7 @@ Make sure to add it after Lighthouse's service provider:
 
 ## Custom handler
 
-If you want to take advantage of the schema generation that [@whereConditions](#whereconditions) and [@whereHasConditions](#wherehasconditions) provide.
+If you want to take advantage of the schema generation that [@whereConditions](#whereconditions), [@whereHasConditions](#wherehasconditions) and [@whereDoesntHaveConditions](#wheredoesnthaveconditions) provide.
 Customize the application of arguments to the query builder, you can provide a custom handler.
 
 ```graphql

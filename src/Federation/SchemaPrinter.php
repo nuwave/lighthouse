@@ -14,9 +14,11 @@ use Nuwave\Lighthouse\Schema\DirectiveLocator;
 
 class SchemaPrinter extends GraphQLSchemaPrinter
 {
-    protected static function printSchemaDefinition(Schema $schema): string
+    /** @param  array<string, mixed>  $options */
+    protected static function printSchemaDefinition(Schema $schema, array $options = []): string
     {
-        $result = parent::printSchemaDefinition($schema) ?? ''; // @phpstan-ignore nullCoalesce.expr (backward compatibility with webonyx/graphql-php < 15.2)
+        // @phpstan-ignore arguments.count (backward compatibility with webonyx/graphql-php < 15.53)
+        $result = parent::printSchemaDefinition($schema, $options) ?? ''; // @phpstan-ignore nullCoalesce.expr (backward compatibility with webonyx/graphql-php < 15.2)
 
         $schemaExtensionDirectives = FederationHelper::schemaExtensionDirectives($schema);
         if ($schemaExtensionDirectives !== []) {

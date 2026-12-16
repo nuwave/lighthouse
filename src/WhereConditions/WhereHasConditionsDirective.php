@@ -72,7 +72,7 @@ GRAPHQL;
                 'HAS' => [
                     'relation' => $this->relationName(),
                     'amount' => WhereConditionsServiceProvider::DEFAULT_HAS_AMOUNT,
-                    'operator' => '>=',
+                    'operator' => $this->amountOperator(),
                     'condition' => $value,
                 ],
             ],
@@ -89,11 +89,23 @@ GRAPHQL;
         // If the relation name is not set explicitly, we assume the argument name follows a convention and contains the relation name
         if (is_null($relationName)) {
             return lcfirst(
-                Str::after($this->nodeName(), 'has'),
+                Str::after($this->nodeName(), $this->relationNamePrefix()),
             );
         }
 
         return $relationName;
+    }
+
+    /** Get the prefix of argument names that follow the naming convention for the relation name. */
+    protected function relationNamePrefix(): string
+    {
+        return 'has';
+    }
+
+    /** Get the comparison operator to test the number of related models that match the conditions against the amount. */
+    protected function amountOperator(): string
+    {
+        return '>=';
     }
 
     protected function generatedInputSuffix(): string

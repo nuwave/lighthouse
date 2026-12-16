@@ -19,13 +19,14 @@ class SimpleModelsLoader implements ModelsLoader
 
     public function extract(Model $model): mixed
     {
-        // Dot notation may be used to eager load nested relations
-        $parts = explode('.', $this->relation);
-
         // We only return the first level of relations for now.
         // They hold the nested relations in case they are needed.
-        $firstRelation = $parts[0];
+        return $model->getRelation(self::firstRelation($this->relation));
+    }
 
-        return $model->getRelation($firstRelation);
+    /** Dot notation may be used to eager load nested relations. */
+    public static function firstRelation(string $relation): string
+    {
+        return explode('.', $relation)[0];
     }
 }
