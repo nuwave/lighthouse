@@ -136,7 +136,7 @@ class ASTCache
     {
         clearstatcache(true, $path);
 
-        // Suppress the warning when the file does not exist, null is returned for that case
+        // A missing file returns null below, so its warning is noise
         $stat = @stat($path);
         if ($stat === false) {
             return null;
