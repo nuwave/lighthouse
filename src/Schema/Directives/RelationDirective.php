@@ -57,6 +57,8 @@ abstract class RelationDirective extends BaseDirective implements FieldResolver
                 && (array_diff(array_keys($resolveInfo->getFieldSelection()), ['id', '__typename']) === [])
                 && $relation instanceof BelongsTo
                 && $args === []
+                && $this->scopes() === []
+                && ! ResolveInfo::wouldApplyFieldBuilderDirectives($resolveInfo)
             ) {
                 $id = $parent->getAttribute($relation->getForeignKeyName());
 

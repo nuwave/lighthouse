@@ -562,4 +562,51 @@ final class BelongsToDirectiveTest extends DBTestCase
             ]);
         });
     }
+
+    public function testDoesNotShortcutForeignKeyIfFieldHasBuilderDirectives(): void
+    {
+        config(['lighthouse.shortcut_foreign_key_selection' => true]);
+
+        $company = factory(Company::class)->create();
+        $this->assertInstanceOf(Company::class, $company);
+
+        $user = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $user);
+        $user->company()->associate($company);
+        $user->save();
+
+        $this->be($user);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Company {
+            id: ID!
+        }
+
+        type User {
+            company: Company @belongsTo @where(key: "name", value: "hidden")
+        }
+
+        type Query {
+            user: User @auth
+        }
+        GRAPHQL;
+
+        $this->assertQueryCountMatches(1, function (): void {
+            $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            {
+                user {
+                    company {
+                        id
+                    }
+                }
+            }
+            GRAPHQL)->assertJson([
+                'data' => [
+                    'user' => [
+                        'company' => null,
+                    ],
+                ],
+            ]);
+        });
+    }
 }
