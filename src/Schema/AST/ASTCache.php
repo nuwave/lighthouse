@@ -20,8 +20,7 @@ class ASTCache
      * Schema cache file contents, kept for the lifetime of the PHP process.
      *
      * Long-running workers such as Laravel Octane resolve a fresh ASTBuilder for each request.
-     * Requiring the cache file each time would compile it and allocate the whole array again
-     * when OPcache is not enabled for the worker, see https://github.com/nuwave/lighthouse/issues/2436.
+     * Requiring the cache file each time would compile it and allocate the whole array again when OPcache is not enabled for the worker, see https://github.com/nuwave/lighthouse/issues/2436.
      *
      * Null marks a path loaded before whose file may have changed since.
      *
@@ -112,8 +111,7 @@ class ASTCache
             return $loaded['astArray'];
         }
 
-        // OPcache may still hold a previous version of the file within opcache.revalidate_freq or with the same mtime,
-        // which would then be kept in memory under the fingerprint of the new file
+        // OPcache may still hold a previous version of the file within opcache.revalidate_freq or with the same mtime, which would then be kept in memory under the fingerprint of the new file
         if (function_exists('opcache_invalidate')) {
             opcache_invalidate($path, force: array_key_exists($path, static::$loaded));
         }
