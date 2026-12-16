@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Support;
 
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
@@ -264,5 +265,41 @@ class Utils
         }
 
         return null;
+    }
+
+    /**
+     * Unserialize, instantiating only the given classes and those in the config option lighthouse.serializable_classes.
+     *
+     * @param  array<class-string>  $allowedClasses
+     */
+    public static function unserializeAllowing(string $serialized, array $allowedClasses): mixed
+    {
+        $serializableClasses = Container::getInstance()
+            ->make(ConfigRepository::class)
+            ->get('lighthouse.serializable_classes') ?? [];
+        assert(is_array($serializableClasses), 'Expected config option lighthouse.serializable_classes to be a list of class names.');
+
+        // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
+        $unserialized = unserialize($serialized, [
+            'allowed_classes' => [...$allowedClasses, ...$serializableClasses],
+        ]);
+        self::assertRestored($unserialized);
+
+        return $unserialized;
+    }
+
+    /** Throw if the value is or contains an object of a class unserialize() did not allow. */
+    public static function assertRestored(mixed $unserialized): void
+    {
+        if ($unserialized instanceof \__PHP_Incomplete_Class) {
+            $class = ((array) $unserialized)['__PHP_Incomplete_Class_Name'];
+            throw new \UnexpectedValueException("Can not restore an object of class {$class}, add it to the config option lighthouse.serializable_classes, or to cache.serializable_classes when using cache storage.");
+        }
+
+        if (is_array($unserialized)) {
+            foreach ($unserialized as $nestedUnserialized) {
+                self::assertRestored($nestedUnserialized);
+            }
+        }
     }
 }

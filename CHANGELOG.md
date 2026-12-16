@@ -7,6 +7,27 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.78.0
+
+### Security
+
+- Reject persisted query hashes that are not 64 lowercase hex characters, preventing path traversal through the OPcache query cache https://github.com/nuwave/lighthouse/security/advisories/GHSA-qm84-hrrq-w4wf
+  - `GraphQL::parse()` in `opcache` and `hybrid` mode throws `InvalidArgumentException` for a hash that is not lowercase sha256 hex
+- Never run code from the cache store in `query_cache.mode: hybrid` https://github.com/nuwave/lighthouse/security/advisories/GHSA-mwj5-c3wr-9qh5
+  After upgrading every server, run `php artisan lighthouse:clear-query-cache` on each of them to remove query cache files written by earlier versions.
+  This also clears the configured cache store.
+  During a rolling deploy, servers on earlier versions keep reading the old store entries until they are upgraded.
+- Restrict `unserialize()` of stored subscribers and contexts to allowed classes, configurable through `serializable_classes` https://github.com/nuwave/lighthouse/security/advisories/GHSA-2258-wj3j-57vv
+- Separate `@cache(private: true)` entries of identities with different classes but the same identifier https://github.com/nuwave/lighthouse/security/advisories/GHSA-ch63-9x9q-rg4c
+
+### Changed
+
+- Report subscription auth and broadcast errors through the Laravel exception handler instead of ignoring or logging them at `info` https://github.com/nuwave/lighthouse/security/advisories/GHSA-2258-wj3j-57vv
+
+### Fixed
+
+- Allow serializing a `DocumentAST` again after restoring it from an array https://github.com/nuwave/lighthouse/pull/2838
+
 ## v6.77.1
 
 ### Fixed
