@@ -10,6 +10,7 @@ use Nuwave\Lighthouse\Execution\Arguments\ArgumentSet;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Support\Contracts\ArgBuilderDirective;
 use Nuwave\Lighthouse\Support\Contracts\Directive;
+use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Tests\TestCase;
 use Tests\Utils\Models\User;
 
@@ -143,5 +144,67 @@ final class ResolveInfoTest extends TestCase
                 'boolean' => 'and',
             ],
         ], $builder->toBase()->wheres);
+    }
+
+    public function testPreservesUnaliasedPath(): void
+    {
+        $resolveInfo = $this->resolveInfoOfQuery(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            alias: foo
+        }
+        GRAPHQL);
+        if (! property_exists($resolveInfo, 'unaliasedPath')) { // @phpstan-ignore function.alreadyNarrowedType (backward compatibility with webonyx/graphql-php < 15.12)
+            $this->markTestSkipped('Requires a version of webonyx/graphql-php that provides ResolveInfo::$unaliasedPath.');
+        }
+
+        $this->assertSame(['alias'], $resolveInfo->path);
+        $this->assertSame(['foo'], $resolveInfo->unaliasedPath);
+    }
+
+    public function testPreservesRawVariableValues(): void
+    {
+        $resolveInfo = $this->resolveInfoOfQuery(/** @lang GraphQL */ <<<'GRAPHQL'
+        query ($color: Color!) {
+            foo(color: $color)
+        }
+        GRAPHQL, [
+            'color' => 'RED',
+        ]);
+        if (! property_exists($resolveInfo, 'rawVariableValues')) { // @phpstan-ignore function.alreadyNarrowedType (backward compatibility with webonyx/graphql-php < 15.43)
+            $this->markTestSkipped('Requires a version of webonyx/graphql-php that provides ResolveInfo::$rawVariableValues.');
+        }
+
+        $this->assertSame(['color' => 'red'], $resolveInfo->variableValues);
+        $this->assertSame(['color' => 'RED'], $resolveInfo->rawVariableValues);
+    }
+
+    /**
+     * Execute the query and capture the ResolveInfo that the resolver of `Query.foo` receives.
+     *
+     * @param  array<string, mixed>  $variables
+     */
+    protected function resolveInfoOfQuery(string $query, array $variables = []): ResolveInfo
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(color: Color): Int @mock
+        }
+
+        enum Color {
+            RED @enum(value: "red")
+        }
+        GRAPHQL;
+
+        $capturedResolveInfo = null;
+        $this->mockResolver(static function (mixed $root, array $args, GraphQLContext $context, ResolveInfo $resolveInfo) use (&$capturedResolveInfo): int {
+            $capturedResolveInfo = $resolveInfo;
+
+            return 1;
+        });
+
+        $this->graphQL($query, $variables)->assertGraphQLErrorFree();
+        $this->assertInstanceOf(ResolveInfo::class, $capturedResolveInfo);
+
+        return $capturedResolveInfo;
     }
 }
