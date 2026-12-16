@@ -442,6 +442,116 @@ final class MorphToTest extends DBTestCase
         ]);
     }
 
+    public function testConnectCreatedLaterInTheSameMutationThroughRelationWithDefault(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Mutation {
+            createActivities(inputs: [CreateActivityInput!]!): [Activity!]! @createMany
+        }
+
+        type Activity {
+            id: ID!
+            contentWithDefault: Post
+        }
+
+        type Post {
+            id: ID!
+        }
+
+        input CreateActivityInput {
+            contentWithDefault: ConnectContentMorphTo
+            user: CreateUserBelongsTo
+        }
+
+        input ConnectContentMorphTo {
+            connect: ConnectContentInput
+        }
+
+        input ConnectContentInput {
+            type: String!
+            id: ID!
+        }
+
+        input CreateUserBelongsTo {
+            connect: ID
+            create: CreateUserInput
+        }
+
+        input CreateUserInput {
+            posts: CreatePostsHasMany
+        }
+
+        input CreatePostsHasMany {
+            create: [CreatePostInput!]
+        }
+
+        input CreatePostInput {
+            id: ID!
+            title: String!
+            task: CreateTaskBelongsTo
+        }
+
+        input CreateTaskBelongsTo {
+            create: CreateTaskInput
+        }
+
+        input CreateTaskInput {
+            name: String!
+        }
+        GRAPHQL . self::PLACEHOLDER_QUERY;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($userID: ID!) {
+            createActivities(inputs: [
+                {
+                    contentWithDefault: {
+                        connect: {
+                            type: "Tests\\Utils\\Models\\Post"
+                            id: 1
+                        }
+                    }
+                    user: { connect: $userID }
+                }
+                {
+                    contentWithDefault: {
+                        connect: {
+                            type: "Tests\\Utils\\Models\\Post"
+                            id: 1
+                        }
+                    }
+                    user: {
+                        create: {
+                            posts: {
+                                create: [{
+                                    id: 1
+                                    title: "foo"
+                                    task: { create: { name: "bar" } }
+                                }]
+                            }
+                        }
+                    }
+                }
+            ]) {
+                contentWithDefault {
+                    id
+                }
+            }
+        }
+        GRAPHQL, [
+            'userID' => $user->id,
+        ])->assertExactJson([
+            'data' => [
+                'createActivities' => [
+                    ['contentWithDefault' => ['id' => '1']],
+                    ['contentWithDefault' => ['id' => '1']],
+                ],
+            ],
+        ]);
+    }
+
     public function testConnectsMorphToWithEnumType(): void
     {
         if (PHP_VERSION_ID < 80100) {
