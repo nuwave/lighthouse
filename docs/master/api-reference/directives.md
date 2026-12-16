@@ -1224,6 +1224,9 @@ directive @createMany(
 
 When used on a field, it must have exactly one argument where the type is a non-null list of input objects.
 
+The returned models show their state after all inputs.
+A model that a later input removed from the database is returned as its own input left it.
+
 ```graphql
 type Mutation {
   createPosts(inputs: [CreatePostInput!]!): [Post!]! @createMany
@@ -4020,6 +4023,9 @@ directive @updateMany(
 
 When used on a field, it must have exactly one argument where the type is a non-null list of input objects.
 
+The returned models show their state after all inputs.
+A model that a later input removed from the database is returned as its own input left it.
+
 ```graphql
 type Mutation {
   updatePosts(inputs: [UpdatePostInput!]!): [Post!]! @updateMany
@@ -4150,6 +4156,9 @@ directive @upsertMany(
 ```
 
 When used on a field, it must have exactly one argument where the type is a non-null list of input objects.
+
+The returned models show their state after all inputs.
+A model that a later input removed from the database is returned as its own input left it.
 
 ```graphql
 type Mutation {
