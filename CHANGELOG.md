@@ -7,6 +7,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.78.2
+
+### Fixed
+
+- Resolve fields with the same response path from different inline fragments with their own arguments https://github.com/nuwave/lighthouse/pull/2825
+
+### Security
+
+- Apply field builder directives and scopes of relation fields when another field loads the same relation https://github.com/nuwave/lighthouse/security/advisories/GHSA-8m2v-98gm-89jw
+- Apply field builder directives and scopes of `@belongsTo` and `@morphTo` fields that select only `id` with `shortcut_foreign_key_selection` https://github.com/nuwave/lighthouse/security/advisories/GHSA-8m2v-98gm-89jw
+
 ## v6.78.1
 
 ### Fixed
