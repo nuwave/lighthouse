@@ -38,7 +38,7 @@ final class LimitDirectiveTest extends DBTestCase
 
         $queries = [];
         DB::listen(static function (QueryExecuted $query) use (&$queries): void {
-            $queries[] = $query->sql;
+            $queries[] = self::withoutIdentifierQuotes($query->sql);
         });
 
         $limit = 1;
@@ -52,7 +52,7 @@ final class LimitDirectiveTest extends DBTestCase
             'limit' => $limit,
         ])->assertJsonCount($limit, 'data.users');
         $this->assertSame([
-            'select * from `users`',
+            'select * from users',
         ], $queries);
     }
 
@@ -72,7 +72,7 @@ final class LimitDirectiveTest extends DBTestCase
 
         $queries = [];
         DB::listen(static function (QueryExecuted $query) use (&$queries): void {
-            $queries[] = $query->sql;
+            $queries[] = self::withoutIdentifierQuotes($query->sql);
         });
 
         $limit = 1;
@@ -86,7 +86,7 @@ final class LimitDirectiveTest extends DBTestCase
             'limit' => $limit,
         ])->assertJsonCount($limit, 'data.users');
         $this->assertSame([
-            "select * from `users` limit {$limit}",
+            "select * from users limit {$limit}",
         ], $queries);
     }
 

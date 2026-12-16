@@ -9,42 +9,37 @@ final class WhereJsonContainsDirectiveDBTest extends DBTestCase
 {
     protected string $schema = /** @lang GraphQL */ <<<'GRAPHQL'
     type Query {
-        users(foo: String! @whereJsonContains(key: "name->nested")): [User!]! @all
+        users(language: String! @whereJsonContains(key: "preferences->languages")): [User!]! @all
     }
 
     type User {
-        name: String
+        id: ID!
     }
     GRAPHQL;
 
     public function testApplyWhereJsonContainsFilter(): void
     {
-        $nestedBar = \Safe\json_encode([
-            'nested' => 'bar',
-        ]);
-        $userWithBar = factory(User::class)->make();
-        $this->assertInstanceOf(User::class, $userWithBar);
-        $userWithBar->name = $nestedBar;
-        $userWithBar->save();
+        $userWithEnglish = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $userWithEnglish);
+        $userWithEnglish->preferences = ['languages' => ['en']];
+        $userWithEnglish->save();
 
-        $userWithBaz = factory(User::class)->make();
-        $this->assertInstanceOf(User::class, $userWithBaz);
-        $userWithBaz->name = \Safe\json_encode([
-            'nested' => 'baz',
-        ]);
-        $userWithBaz->save();
+        $userWithFrench = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $userWithFrench);
+        $userWithFrench->preferences = ['languages' => ['fr']];
+        $userWithFrench->save();
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            users(foo: "bar") {
-                name
+            users(language: "en") {
+                id
             }
         }
         GRAPHQL)->assertExactJson([
             'data' => [
                 'users' => [
                     [
-                        'name' => $nestedBar,
+                        'id' => (string) $userWithEnglish->id,
                     ],
                 ],
             ],

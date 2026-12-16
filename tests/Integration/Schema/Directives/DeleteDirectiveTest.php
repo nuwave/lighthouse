@@ -60,7 +60,7 @@ final class DeleteDirectiveTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
-            deleteUser(id: "non-existing") {
+            deleteUser(id: "999") {
                 id
             }
         }

@@ -36,6 +36,10 @@ stan: stan-benchmarks ## Run static analysis with PHPStan
 test: ## Run tests with PHPUnit
 	docker compose run --rm php vendor/bin/phpunit
 
+.PHONY: test-postgres
+test-postgres: ## Run tests with PHPUnit on PostgreSQL
+	docker compose run --rm --env=LIGHTHOUSE_TEST_DB_DRIVER=pgsql --env=LIGHTHOUSE_TEST_DB_HOST=postgres --env=LIGHTHOUSE_TEST_DB_PORT=5432 php vendor/bin/phpunit
+
 ifdef GITHUB_ACTIONS
 benchmarks-github-actions=--env=GITHUB_ACTIONS --env=GITHUB_WORKSPACE=/app --env=GITHUB_STEP_SUMMARY --volume="$(GITHUB_STEP_SUMMARY):$(GITHUB_STEP_SUMMARY)"
 endif

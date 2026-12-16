@@ -43,15 +43,20 @@ abstract class DBTestCase extends TestCase
 
         $config = $app->make(ConfigRepository::class);
         $config->set('database.default', self::DEFAULT_CONNECTION);
-        $config->set('database.connections.' . self::DEFAULT_CONNECTION, $this->mysqlOptions());
-        $config->set('database.connections.' . self::ALTERNATE_CONNECTION, $this->mysqlOptions());
+        $config->set('database.connections.' . self::DEFAULT_CONNECTION, $this->connectionOptions());
+        $config->set('database.connections.' . self::ALTERNATE_CONNECTION, $this->connectionOptions());
+    }
+
+    protected static function withoutIdentifierQuotes(string $sql): string
+    {
+        return str_replace(['`', '"'], '', $sql);
     }
 
     /** @return array<string, mixed> */
-    protected function mysqlOptions(): array
+    protected function connectionOptions(): array
     {
         return [
-            'driver' => 'mysql',
+            'driver' => env('LIGHTHOUSE_TEST_DB_DRIVER', 'mysql'),
             'database' => env('LIGHTHOUSE_TEST_DB_DATABASE', 'test'),
             'username' => env('LIGHTHOUSE_TEST_DB_USERNAME', 'root'),
             'password' => env('LIGHTHOUSE_TEST_DB_PASSWORD', ''),

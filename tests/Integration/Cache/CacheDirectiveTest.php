@@ -440,7 +440,7 @@ final class CacheDirectiveTest extends DBTestCase
 
         $dbQueryCountForPost = 0;
         DB::listen(static function (QueryExecuted $query) use (&$dbQueryCountForPost): void {
-            if (Str::contains($query->sql, 'select * from `posts`')) {
+            if (Str::contains(self::withoutIdentifierQuotes($query->sql), 'select * from posts')) {
                 ++$dbQueryCountForPost;
             }
         });
@@ -511,7 +511,7 @@ final class CacheDirectiveTest extends DBTestCase
 
         $dbQueryCountForPost = 0;
         DB::listen(static function (QueryExecuted $query) use (&$dbQueryCountForPost): void {
-            if (Str::contains($query->sql, 'select * from `posts`')) {
+            if (Str::contains(self::withoutIdentifierQuotes($query->sql), 'select * from posts')) {
                 ++$dbQueryCountForPost;
             }
         });

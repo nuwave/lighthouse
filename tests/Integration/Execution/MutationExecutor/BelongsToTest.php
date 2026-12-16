@@ -651,7 +651,7 @@ final class BelongsToTest extends DBTestCase
 
         $queries = [];
         DB::listen(static function (QueryExecuted $query) use (&$queries): void {
-            $queries[] = $query->sql;
+            $queries[] = self::withoutIdentifierQuotes($query->sql);
         });
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
@@ -701,7 +701,7 @@ final class BelongsToTest extends DBTestCase
             ],
         ]);
 
-        $updateUsersQueries = array_filter($queries, static fn (string $sql): bool => str_starts_with($sql, 'update `users`'));
+        $updateUsersQueries = array_filter($queries, static fn (string $sql): bool => str_starts_with($sql, 'update users'));
         $this->assertCount(1, $updateUsersQueries);
     }
 

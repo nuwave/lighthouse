@@ -168,7 +168,7 @@ final class CanResolvedDirectiveDBTest extends DBTestCase
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
-            user(id: "not-present") {
+            user(id: "999") {
                 name
             }
         }

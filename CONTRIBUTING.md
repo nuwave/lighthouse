@@ -58,6 +58,11 @@ Before you commit changes, run all validation steps with:
 
     make
 
+Tests run on MySQL by default.
+To run them on PostgreSQL, use:
+
+    make test-postgres
+
 ### Git worktrees
 
 All checkouts share the compose project `lighthouse`, so concurrent test runs from several git worktrees share one database.
@@ -73,7 +78,7 @@ You can use native tools instead of Docker and Make, with the following requirem
 
 - PHP (see [composer.json](composer.json) for the minimal required version)
 - Composer (version 2 is recommended)
-- MySQL (any Laravel-supported version should work)
+- MySQL or PostgreSQL (any Laravel-supported version should work)
 - Redis 6
 
 Clone the project and run the following in the project root:
@@ -85,6 +90,7 @@ Copy the PHPUnit configuration:
     cp phpunit.xml.dist phpunit.xml
 
 Change the `env` parameters to connect to MySQL and Redis test instances.
+For PostgreSQL, set `LIGHTHOUSE_TEST_DB_DRIVER` to `pgsql`.
 
 Common tasks during development are listed in the `scripts` section of [composer.json](composer.json).
 

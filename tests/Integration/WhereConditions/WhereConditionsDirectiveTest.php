@@ -1005,7 +1005,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertExactJson([
+        GRAPHQL)->assertSimilarJson([
             'data' => [
                 'users' => [
                     [

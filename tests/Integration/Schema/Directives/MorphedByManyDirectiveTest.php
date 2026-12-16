@@ -82,7 +82,7 @@ final class MorphedByManyDirectiveTest extends DBTestCase
         }
         GRAPHQL, [
             'id' => $this->tag->id,
-        ])->assertExactJson([
+        ])->assertSimilarJson([
             'data' => [
                 'tag' => [
                     'id' => (string) $this->tag->id,

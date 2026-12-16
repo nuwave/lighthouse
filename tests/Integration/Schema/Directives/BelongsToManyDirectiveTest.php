@@ -3,6 +3,7 @@
 namespace Tests\Integration\Schema\Directives;
 
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\DB;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Role;
@@ -494,6 +495,10 @@ final class BelongsToManyDirectiveTest extends DBTestCase
 
     public function testQueryPaginatedBelongsToManyWithDuplicatesUtf8Collision(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            $this->markTestSkipped('Eloquent cannot write invalid UTF-8 to bytea, and pdo_pgsql reads bytea as streams, so the collision cannot happen.');
+        }
+
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type Query {
             users: [User]! @all
