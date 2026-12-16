@@ -11,3 +11,9 @@ _This intro was taken from HowToGraphQL, we recommend reading their full chapter
 
 You can use the built-in security options through `config/lighthouse.php`.
 Read up on [the security options offered by webonyx/graphql-php](https://webonyx.github.io/graphql-php/security)
+
+## Pagination
+
+The config option `lighthouse.pagination.max_count` limits the number of items clients can request from paginated fields through `first`.
+It defaults to `null`, which lets clients request any `first`.
+When you expose your schema to untrusted clients, set it, or use the `maxCount` argument of [@paginate](../api-reference/directives.md#paginate) per field.
