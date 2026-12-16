@@ -82,6 +82,24 @@ final class DeprecationTest extends TestCase
         $this->assertArrayHasKey('Query.foo', $this->deprecations);
     }
 
+    public function testDetectsDeprecatedFieldsInInvalidQueries(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @deprecated
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+            missing
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot query field "missing" on type "Query".');
+
+        $this->assertArrayHasKey('Query.foo', $this->deprecations);
+    }
+
     public function testDetectsDeprecatedFieldsWithProviderEnablingAllValidationRules(): void
     {
         $this->app->bind(ProvidesValidationRules::class, static fn (Container $app): CacheableValidationRulesProvider => new class($app->make(ConfigRepository::class)) extends CacheableValidationRulesProvider {

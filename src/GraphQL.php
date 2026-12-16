@@ -153,6 +153,8 @@ class GraphQL
             $cachedValidationRules = array_diff_key($cacheableValidationRules, $deprecationRules);
             $errors = $this->validateCacheableRules($cachedValidationRules, $schema, $this->schemaBuilder->schemaHash(), $query, $queryHash);
             if ($errors !== []) {
+                DocumentValidator::validate($schema, $query, $deprecationRules);
+
                 return new ExecutionResult(null, $errors);
             }
         }
