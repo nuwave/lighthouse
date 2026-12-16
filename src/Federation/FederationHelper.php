@@ -17,9 +17,20 @@ class FederationHelper
      */
     public static function importedFederationDirectives(Schema $schema, array $supportedDirectives): array
     {
+        return static::importedFederationDirectivesFromExtensions($schema->extensionASTNodes, $supportedDirectives);
+    }
+
+    /**
+     * @param  iterable<\GraphQL\Language\AST\SchemaExtensionNode>  $extensions
+     * @param  array<int, string>  $supportedDirectives
+     *
+     * @return array<int, string>
+     */
+    public static function importedFederationDirectivesFromExtensions(iterable $extensions, array $supportedDirectives): array
+    {
         $importedDirectives = [];
 
-        foreach ($schema->extensionASTNodes as $extension) {
+        foreach ($extensions as $extension) {
             foreach (ASTHelper::directiveDefinitions($extension, LinkDirective::NAME) as $directive) {
                 $url = ASTHelper::directiveArgValue($directive, 'url');
                 if (! is_string($url) || ! str_starts_with($url, 'https://specs.apollo.dev/federation/v2')) {

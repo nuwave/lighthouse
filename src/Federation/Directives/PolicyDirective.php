@@ -14,6 +14,9 @@ class PolicyDirective extends BaseDirective
 """
 Indicates to composition that the target element is restricted based on authorization policies.
 
+Lighthouse does not enforce this, the Apollo Router does.
+Use `@guard` or `@can` to enforce it in the subgraph.
+
 ```graphql
 type User @key(fields: "id")
 @policy(policies: [["read:user"], ["admin"]]) {

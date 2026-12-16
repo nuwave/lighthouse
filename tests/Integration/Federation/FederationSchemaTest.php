@@ -4,6 +4,7 @@ namespace Tests\Integration\Federation;
 
 use GraphQL\Type\Definition\UnionType;
 use Nuwave\Lighthouse\Console\PrintSchemaCommand;
+use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Federation\FederationPrinter;
 use Nuwave\Lighthouse\Federation\FederationServiceProvider;
 use Nuwave\Lighthouse\Schema\Validator;
@@ -221,8 +222,12 @@ final class FederationSchemaTest extends TestCase
         @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\Date")
         GRAPHQL;
 
+        $directive = /** @lang GraphQL */ <<<'GRAPHQL'
+        directive @custom(value: String @tag(name: "public")) on FIELD_DEFINITION
+        GRAPHQL;
+
         $schemaExtension = self::FEDERATION_V2_SCHEMA_EXTENSION . ' @tag(name: "catalog")';
-        $this->schema = $schemaExtension . $types . $scalar . $scalarImplementation;
+        $this->schema = $schemaExtension . $types . $scalar . $scalarImplementation . "\n" . $directive;
 
         $serviceSdl = $this->_serviceSdl();
         $tester = $this->commandTester(new PrintSchemaCommand());
@@ -236,6 +241,7 @@ final class FederationSchemaTest extends TestCase
 
             $this->assertStringContainsString($scalar, $sdl);
             $this->assertStringNotContainsString('@scalar', $sdl);
+            $this->assertStringContainsString($directive, $sdl);
             foreach (array_merge(FederationPrinter::FEDERATION_DIRECTIVES, FederationPrinter::FEDERATION_V2_DIRECTIVES) as $directive) {
                 $this->assertStringNotContainsString("directive @{$directive}", $sdl);
             }
@@ -324,6 +330,48 @@ final class FederationSchemaTest extends TestCase
         }
 
         $this->app->make(Validator::class)->validate();
+    }
+
+    public function testThrowsIfFederationV2DirectiveIsUsedWithoutImportInFederationV2(): void
+    {
+        $this->expectExceptionObject(new DefinitionException('The federation directive @authenticated is used on type User but not imported, so it would be missing from the subgraph schema. Add "@authenticated" to the import argument of @link with a federation v2 url.'));
+
+        $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
+        extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"])
+
+        type User @key(fields: "id") {
+          id: ID!
+          secret: String @authenticated
+        }
+        GRAPHQL);
+    }
+
+    public function testThrowsIfFederationV2DirectiveIsUsedInFederationV1(): void
+    {
+        $this->expectException(DefinitionException::class);
+
+        $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
+        type User @key(fields: "id") {
+          id: ID!
+          secret(
+            format: String @requiresScopes(scopes: [["read:secret"]])
+          ): String
+        }
+        GRAPHQL);
+    }
+
+    public function testThrowsIfRenamedFederationV2DirectiveIsUsedWithDefaultName(): void
+    {
+        $this->expectException(DefinitionException::class);
+
+        $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
+        extend schema @link(url: "https://specs.apollo.dev/federation/v2.12", import: ["@key", { name: "@policy", as: "@myPolicy" }])
+
+        type User @key(fields: "id") {
+          id: ID!
+          secret: String @policy(policies: [["admin"]])
+        }
+        GRAPHQL);
     }
 
     public function testPreservesDirectivesOnUnionExtensions(): void

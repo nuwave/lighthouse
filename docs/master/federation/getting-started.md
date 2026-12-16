@@ -57,6 +57,26 @@ The imported directives are preserved in `_service.sdl` and in `lighthouse:print
 The router handles authentication (`@authenticated`), JWT scopes (`@requiresScopes`), authorization policies (`@policy`), contextual argument values (`@context` and `@fromContext`), demand control (`@cost` and `@listSize`), and cache invalidation (`@cacheTag`).
 These directives declare router behavior and do not add local Laravel authorization, cost limits, or caching.
 
+Using one of these directives without importing it through `@link` throws a `DefinitionException` when the schema is built.
+Otherwise, it would be silently left out of `_service.sdl`, and the router would never see the restriction.
+A directive with the same name that your application defines itself is still allowed.
+
+### Authorization trust model
+
+Lighthouse does not enforce `@authenticated`, `@requiresScopes` or `@policy`, the Apollo Router does.
+The subgraph trusts that every request has passed through the router.
+If clients can reach the subgraph directly, bypassing the router, nothing is enforced and the annotated fields are public.
+
+Make sure the subgraph is only reachable by the router, for example through network policies or a shared secret.
+For defense in depth, combine the federation directives with Lighthouse's own [`@guard`](../api-reference/directives.md#guard) and [`@can*`](../security/authorization.md) directives:
+
+```graphql
+type User @key(fields: "id") {
+  id: ID!
+  email: String! @authenticated @guard
+}
+```
+
 Use Federation v2.5 or later for authentication and scopes, v2.6 for policies, v2.8 for contexts, v2.9 for demand control, and v2.12 for cache tags.
 The optional `label` argument on `@override` supports progressive field migration starting with Federation v2.7.
 For example:

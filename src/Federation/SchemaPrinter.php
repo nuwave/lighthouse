@@ -171,7 +171,9 @@ GRAPHQL;
     /** @param  array<string, mixed>  $options */
     protected static function printInputValueWithDirectives(Argument|InputObjectField $value, array $options): string
     {
-        return parent::printInputValue($value)
+        // Pass empty options to avoid printing directives twice, they are added below.
+        // webonyx/graphql-php >= 15.53 requires $options, older versions ignore the extra argument.
+        return parent::printInputValue($value, []) // @phpstan-ignore arguments.count (forward compatibility with webonyx/graphql-php >= 15.53)
             . (isset($options['printDirectives']) ? $options['printDirectives']($value) : '');
     }
 
