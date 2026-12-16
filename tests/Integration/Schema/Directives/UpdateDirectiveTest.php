@@ -7,6 +7,7 @@ use Nuwave\Lighthouse\Execution\Arguments\UpdateModel;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Category;
 use Tests\Utils\Models\Company;
+use Tests\Utils\Models\CustomPrimaryKey;
 use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
 
@@ -207,6 +208,176 @@ final class UpdateDirectiveTest extends DBTestCase
         ]);
 
         $this->assertSame('bar', Category::firstOrFail()->name);
+    }
+
+    public function testUpdateWithCustomPrimaryKeyAndMatchingId(): void
+    {
+        $category = factory(Category::class)->make();
+        $this->assertInstanceOf(Category::class, $category);
+        $category->name = 'foo';
+        $category->save();
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        type Category {
+            category_id: ID!
+            name: String!
+        }
+
+        type Mutation {
+            updateCategory(
+                id: ID!
+                category_id: ID
+                name: String
+            ): Category @update
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateCategory(
+                id: 1
+                category_id: 1
+                name: "bar"
+            ) {
+                category_id
+                name
+            }
+        }
+        GRAPHQL)->assertJson([
+            'data' => [
+                'updateCategory' => [
+                    'category_id' => '1',
+                    'name' => 'bar',
+                ],
+            ],
+        ]);
+
+        $updated = Category::firstOrFail();
+        $this->assertSame(1, $updated->category_id);
+        $this->assertSame('bar', $updated->name);
+    }
+
+    public function testThrowsWhenUpdatingCustomPrimaryKeyToAnotherValue(): void
+    {
+        $customPrimaryKey = new CustomPrimaryKey();
+        $customPrimaryKey->user_id = null;
+        $customPrimaryKey->save();
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        type CustomPrimaryKey {
+            custom_primary_key_id: ID!
+        }
+
+        type Mutation {
+            updateCustomPrimaryKey(
+                id: ID!
+                custom_primary_key_id: ID
+            ): CustomPrimaryKey @update
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateCustomPrimaryKey(
+                id: 1
+                custom_primary_key_id: 2
+            ) {
+                custom_primary_key_id
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(UpdateModel::CANNOT_CHANGE_PRIMARY_KEY_FOR_UPDATE);
+
+        $this->assertNotNull(CustomPrimaryKey::find(1));
+        $this->assertNull(CustomPrimaryKey::find(2));
+    }
+
+    public function testThrowsWhenUpdatingCustomPrimaryKeyWithIdInOtherForm(): void
+    {
+        $category = factory(Category::class)->make();
+        $this->assertInstanceOf(Category::class, $category);
+        $category->name = 'foo';
+        $category->save();
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        type Category {
+            category_id: ID!
+            name: String!
+        }
+
+        type Mutation {
+            updateCategory(
+                id: ID!
+                category_id: ID
+                name: String
+            ): Category @update
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateCategory(
+                id: 1
+                category_id: "01"
+                name: "bar"
+            ) {
+                category_id
+                name
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(UpdateModel::CANNOT_CHANGE_PRIMARY_KEY_FOR_UPDATE);
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateCategory(
+                id: "01"
+                category_id: "01"
+                name: "bar"
+            ) {
+                category_id
+                name
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(UpdateModel::CANNOT_CHANGE_PRIMARY_KEY_FOR_UPDATE);
+
+        $this->assertSame('foo', Category::firstOrFail()->name);
+    }
+
+    public function testThrowsWhenUpdatingCustomPrimaryKeyToNull(): void
+    {
+        $category = factory(Category::class)->make();
+        $this->assertInstanceOf(Category::class, $category);
+        $category->name = 'foo';
+        $category->save();
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        type Category {
+            category_id: ID!
+            name: String!
+        }
+
+        type Mutation {
+            updateCategory(
+                id: ID!
+                category_id: ID
+                name: String
+            ): Category @update
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation {
+            updateCategory(
+                id: 1
+                category_id: null
+                name: "bar"
+            ) {
+                category_id
+                name
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(UpdateModel::CANNOT_CHANGE_PRIMARY_KEY_FOR_UPDATE);
+
+        $this->assertSame('foo', Category::firstOrFail()->name);
     }
 
     public function testDoesNotUpdateWithFailingRelationship(): void
