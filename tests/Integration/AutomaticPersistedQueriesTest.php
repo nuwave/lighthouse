@@ -143,6 +143,40 @@ final class AutomaticPersistedQueriesTest extends TestCase
         ]);
     }
 
+    public function testRejectsHashThatTraversesOutsideOPcachePath(): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.persisted_queries', true);
+        $config->set('lighthouse.query_cache.mode', 'opcache');
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $filesystem->makeDirectory('lighthouse-query-');
+        $filesystem->put('victim.php', '<?php return "not an array";');
+
+        $this->postGraphQL([
+            'extensions' => [
+                'persistedQuery' => [
+                    'version' => 1,
+                    'sha256Hash' => '/../victim',
+                ],
+            ],
+        ])->assertJson([
+            'errors' => [
+                [
+                    'message' => 'PersistedQueryNotFound',
+                    'extensions' => [
+                        'code' => 'PERSISTED_QUERY_NOT_FOUND',
+                    ],
+                ],
+            ],
+        ]);
+
+        $filesystem->assertExists('victim.php');
+    }
+
     public function testConfigDisabled(): void
     {
         $config = $this->app->make(ConfigRepository::class);
