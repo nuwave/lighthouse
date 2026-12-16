@@ -985,7 +985,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
         $commentTwo->comment = 'none';
         $commentTwo->save();
 
-        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
             users(
                 where: {
@@ -997,14 +997,18 @@ final class WhereConditionsDirectiveTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL);
-        $this->assertEqualsCanonicalizing(
-            [
-                (string) $secondUser->getKey(),
-                (string) $fourthUser->getKey(),
+        GRAPHQL)->assertSimilarJson([
+            'data' => [
+                'users' => [
+                    [
+                        'id' => (string) $secondUser->getKey(),
+                    ],
+                    [
+                        'id' => (string) $fourthUser->getKey(),
+                    ],
+                ],
             ],
-            $response->json('data.users.*.id'),
-        );
+        ]);
     }
 
     public function testHasAmount(): void
