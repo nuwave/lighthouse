@@ -144,6 +144,7 @@ class GraphQL
         );
 
         $deprecationRules = [];
+        $cacheableValidationErrors = [];
         if ($this->providesValidationRules instanceof ProvidesCacheableValidationRules) {
             $cacheableValidationRules = $this->providesValidationRules->cacheableValidationRules();
 
@@ -151,35 +152,37 @@ class GraphQL
             $deprecationRules = array_filter($cacheableValidationRules, static fn (ValidationRule $rule): bool => $rule instanceof DetectDeprecatedUsage);
 
             $cachedValidationRules = array_diff_key($cacheableValidationRules, $deprecationRules);
-            $errors = $this->validateCacheableRules($cachedValidationRules, $schema, $this->schemaBuilder->schemaHash(), $query, $queryHash);
-            if ($errors !== []) {
-                DocumentValidator::validate($schema, $query, $deprecationRules);
-
-                return new ExecutionResult(null, $errors);
-            }
+            $cacheableValidationErrors = $this->validateCacheableRules($cachedValidationRules, $schema, $this->schemaBuilder->schemaHash(), $query, $queryHash);
         }
 
-        $providedValidationRules = $this->providesValidationRules->validationRules() ?? DocumentValidator::allRules();
-        $missingDeprecationRules = array_filter($deprecationRules, static fn (ValidationRule $rule): bool => ! in_array($rule, $providedValidationRules, true));
-        $validationRules = array_merge($providedValidationRules, array_values($missingDeprecationRules));
+        if ($cacheableValidationErrors !== []) {
+            DocumentValidator::validate($schema, $query, $deprecationRules);
 
-        $result = GraphQLBase::executeQuery(
-            $schema,
-            $query,
-            $root,
-            $context,
-            $variables,
-            $operationName,
-            null,
-            $validationRules,
-        );
+            $result = new ExecutionResult(null, $cacheableValidationErrors);
+            $queryComplexity = null;
+        } else {
+            $providedValidationRules = $this->providesValidationRules->validationRules() ?? DocumentValidator::allRules();
+            $missingDeprecationRules = array_filter($deprecationRules, static fn (ValidationRule $rule): bool => ! in_array($rule, $providedValidationRules, true));
+            $validationRules = array_merge($providedValidationRules, array_values($missingDeprecationRules));
 
-        $queryComplexityRule = $validationRules[QueryComplexity::class] ?? null;
-        $queryComplexity = $queryComplexityRule instanceof QueryComplexity
-            // TODO remove this check when updating the required version of webonyx/graphql-php
-            && method_exists($queryComplexityRule, 'getQueryComplexity') // @phpstan-ignore function.alreadyNarrowedType (depends on the used library version)
-                ? $queryComplexityRule->getQueryComplexity()
-                : null;
+            $result = GraphQLBase::executeQuery(
+                $schema,
+                $query,
+                $root,
+                $context,
+                $variables,
+                $operationName,
+                null,
+                $validationRules,
+            );
+
+            $queryComplexityRule = $validationRules[QueryComplexity::class] ?? null;
+            $queryComplexity = $queryComplexityRule instanceof QueryComplexity
+                // TODO remove this check when updating the required version of webonyx/graphql-php
+                && method_exists($queryComplexityRule, 'getQueryComplexity') // @phpstan-ignore function.alreadyNarrowedType (depends on the used library version)
+                    ? $queryComplexityRule->getQueryComplexity()
+                    : null;
+        }
 
         /** @var array<\Nuwave\Lighthouse\Execution\ExtensionsResponse|null> $extensionsResponses */
         $extensionsResponses = (array) $this->eventDispatcher->dispatch(

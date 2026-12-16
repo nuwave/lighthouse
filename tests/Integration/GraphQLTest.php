@@ -3,6 +3,9 @@
 namespace Tests\Integration;
 
 use GraphQL\Validator\Rules\DisableIntrospection;
+use Illuminate\Contracts\Events\Dispatcher as EventsDispatcher;
+use Nuwave\Lighthouse\Events\EndExecution;
+use Nuwave\Lighthouse\Events\ManipulateResult;
 use Nuwave\Lighthouse\Support\Contracts\ProvidesCacheableValidationRules;
 use Nuwave\Lighthouse\Support\Contracts\ProvidesValidationRules;
 use Tests\TestCase;
@@ -136,5 +139,29 @@ final class GraphQLTest extends TestCase
             }
         }
         GRAPHQL)->assertGraphQLErrorMessage(DisableIntrospection::introspectionDisabledMessage());
+    }
+
+    public function testFinalizesResultOfQueryRejectedByCacheableValidationRules(): void
+    {
+        $eventsDispatcher = $this->app->make(EventsDispatcher::class);
+
+        $manipulateResult = null;
+        $eventsDispatcher->listen(ManipulateResult::class, static function (ManipulateResult $event) use (&$manipulateResult): void {
+            $manipulateResult = $event;
+        });
+
+        $endExecution = null;
+        $eventsDispatcher->listen(EndExecution::class, static function (EndExecution $event) use (&$endExecution): void {
+            $endExecution = $event;
+        });
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            missing
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot query field "missing" on type "Query".');
+
+        $this->assertInstanceOf(ManipulateResult::class, $manipulateResult);
+        $this->assertInstanceOf(EndExecution::class, $endExecution);
     }
 }
