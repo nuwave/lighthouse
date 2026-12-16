@@ -11,6 +11,8 @@ use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Filesystem\Filesystem;
 use Nuwave\Lighthouse\Support\Utils;
 
+use function Safe\preg_match;
+
 class QueryCache
 {
     protected bool $enable;
@@ -51,7 +53,7 @@ class QueryCache
         }
 
         if (in_array($this->mode, ['opcache', 'hybrid'], strict: true)) {
-            $files = $this->filesystem->glob($this->opcacheFilePath('*'));
+            $files = $this->filesystem->glob($this->opcacheFilePathUnchecked('*'));
 
             if (is_int($opcacheTTLHours)) {
                 $threshold = now()->subHours($opcacheTTLHours)->timestamp;
@@ -177,8 +179,22 @@ class QueryCache
         return $astInstance;
     }
 
+    public static function isSha256Hash(string $hash): bool
+    {
+        return preg_match('/^[0-9a-f]{64}$/D', $hash) === 1;
+    }
+
     protected function opcacheFilePath(string $hash): string
     {
-        return "{$this->opcachePath}/lighthouse-query-{$hash}.php";
+        if (! static::isSha256Hash($hash)) {
+            throw new \InvalidArgumentException("Expected the query hash to be 64 lowercase hex characters, got: {$hash}.");
+        }
+
+        return $this->opcacheFilePathUnchecked($hash);
+    }
+
+    protected function opcacheFilePathUnchecked(string $hashOrWildcard): string
+    {
+        return "{$this->opcachePath}/lighthouse-query-{$hashOrWildcard}.php";
     }
 }
