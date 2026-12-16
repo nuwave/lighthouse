@@ -17,8 +17,8 @@ In order to prevent errors, use a deployment method that atomically updates both
 
 ## Long-running processes
 
-In a long-running process such as [Laravel Octane](https://laravel.com/docs/octane), enable [OPcache](server-configuration.md#opcache) for the worker processes, so all workers share one copy of the cached schema.
-Without OPcache, each worker keeps its own copy of the schema cache file contents in memory and reloads it when the file changes.
+In a long-running process such as [Laravel Octane](https://laravel.com/docs/octane), enable [OPcache](server-configuration.md#opcache) for the worker processes, so they serve the compiled schema cache file from OPcache.
+Without OPcache, each worker keeps the schema cache file contents in its own memory and reloads them when the file changes.
 
 ## Development
 
