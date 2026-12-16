@@ -4,6 +4,7 @@ namespace Tests\Integration\Schema\Directives;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Database\Eloquent\MassAssignmentException;
+use Illuminate\Support\Facades\DB;
 use Tests\Constants;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Company;
@@ -188,6 +189,10 @@ final class CreateDirectiveTest extends DBTestCase
 
     public function testCreatesOnPartialFailureWithTransactionsDisabled(): void
     {
+        if (DB::getDriverName() === 'pgsql') {
+            $this->markTestSkipped('On PostgreSQL, the failed insert aborts the transaction the test runs in.');
+        }
+
         $task = factory(Task::class)->make();
         $this->assertInstanceOf(Task::class, $task);
         $task->name = 'Uniq';

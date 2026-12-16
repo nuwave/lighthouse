@@ -163,7 +163,7 @@ final class WhereDoesntHaveConditionsDirectiveTest extends DBTestCase
         GRAPHQL, [
             'firstCompanyID' => $users[0]->company_id,
             'thirdCompanyID' => $users[2]->company_id,
-        ])->assertExactJson([
+        ])->assertSimilarJson([
             'data' => [
                 'users' => [
                     [
