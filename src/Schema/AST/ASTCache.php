@@ -62,20 +62,20 @@ class ASTCache
         );
         $contents = /** @lang PHP */ "<?php return {$variable};";
 
-        Utils::atomicPut(filesystem: $this->filesystem, path: $this->path(), contents: $contents);
-        unset(static::$loadedCacheFiles[$this->path()]);
+        Utils::atomicPut(filesystem: $this->filesystem, path: $this->path, contents: $contents);
+        unset(static::$loadedCacheFiles[$this->path]);
     }
 
     public function clear(): void
     {
-        $this->filesystem->delete($this->path());
-        unset(static::$loadedCacheFiles[$this->path()]);
+        $this->filesystem->delete($this->path);
+        unset(static::$loadedCacheFiles[$this->path]);
     }
 
     /** @param  callable(): DocumentAST  $build */
     public function fromCacheOrBuild(callable $build): DocumentAST
     {
-        $astArray = $this->load($this->path());
+        $astArray = $this->load($this->path);
         if ($astArray !== null) {
             /** @var SerializableDocumentAST $astArray */
 
