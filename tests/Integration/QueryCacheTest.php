@@ -181,6 +181,7 @@ final class QueryCacheTest extends TestCase
         $filesystem->assertExists($expectedFilePath);
     }
 
+    /** @dataProvider opcacheModes */
     #[DataProvider('opcacheModes')]
     public function testRejectsHashThatIsNotSha256(string $mode): void
     {
