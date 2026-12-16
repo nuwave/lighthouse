@@ -7,6 +7,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.78.3
+
+### Fixed
+
+- Preserve `unaliasedPath` and `rawVariableValues` of webonyx/graphql-php in the `ResolveInfo` passed to resolvers https://github.com/nuwave/lighthouse/pull/2831
+
 ## v6.78.2
 
 ### Fixed
