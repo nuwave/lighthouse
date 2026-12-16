@@ -3,6 +3,7 @@
 namespace Tests\Unit\Support;
 
 use Illuminate\Filesystem\Filesystem;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Nuwave\Lighthouse\Support\Utils;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -159,5 +160,15 @@ final class UtilsTest extends TestCase
         $disk = Storage::fake();
 
         $this->assertNull(Utils::requireArrayOrForget($filesystem, $disk->path('file.php')));
+    }
+
+    public function testUnserializeAllowingRestoresCarbonByDefault(): void
+    {
+        $date = Carbon::createStrict(2026, 12, 16);
+
+        $this->assertEquals(
+            ['date' => $date],
+            Utils::unserializeAllowing(serialize(['date' => $date]), []),
+        );
     }
 }

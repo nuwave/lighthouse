@@ -5,6 +5,7 @@ namespace Nuwave\Lighthouse\Schema\Directives;
 use GraphQL\Language\AST\FieldDefinitionNode;
 use GraphQL\Language\AST\InterfaceTypeDefinitionNode;
 use GraphQL\Language\AST\ObjectTypeDefinitionNode;
+use Illuminate\Database\Eloquent\Model;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\ModelsLoader\ModelsLoader;
 use Nuwave\Lighthouse\Execution\ModelsLoader\SimpleModelsLoader;
@@ -50,5 +51,10 @@ GRAPHQL;
             $this->relation(),
             $this->makeBuilderDecorator($parent, $args, $context, $resolveInfo),
         );
+    }
+
+    protected function restoreLoaded(Model $parent, mixed $loaded): void
+    {
+        $parent->setRelation(SimpleModelsLoader::firstRelation($this->relation()), $loaded);
     }
 }

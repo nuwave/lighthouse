@@ -25,9 +25,16 @@ abstract class WithRelationDirective extends BaseDirective implements FieldMiddl
         $fieldValue->wrapResolver(
             fn (callable $resolver): \Closure => fn (Model $parent, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): SyncPromise => $this
                 ->loadRelation($parent, $args, $context, $resolveInfo)
-                ->then(static fn (): mixed => $resolver($parent, $args, $context, $resolveInfo)),
+                ->then(function (mixed $loaded) use ($resolver, $parent, $args, $context, $resolveInfo): mixed {
+                    $this->restoreLoaded($parent, $loaded);
+
+                    return $resolver($parent, $args, $context, $resolveInfo);
+                }),
         );
     }
+
+    /** Another field may have loaded the same relation with a different query in the meantime. */
+    protected function restoreLoaded(Model $parent, mixed $loaded): void {}
 
     /** @param  array<string, mixed>  $args */
     protected function loadRelation(Model $parent, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): Deferred

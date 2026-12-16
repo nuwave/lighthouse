@@ -3,6 +3,9 @@
 namespace Tests\Integration\Execution\MutationExecutor;
 
 use GraphQL\Type\Definition\PhpEnumType;
+use Illuminate\Container\Container;
+use Illuminate\Foundation\Application;
+use Nuwave\Lighthouse\Execution\Arguments\NestedMorphTo;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
@@ -150,6 +153,42 @@ final class MorphToTest extends DBTestCase
         }
         GRAPHQL)->assertGraphQLErrorMessage('Cannot connect non-existing Task 1.');
 
+        $this->assertSame(0, Image::count());
+    }
+
+    /** @return iterable<array{string}> */
+    public static function nonModelMorphTypes(): iterable
+    {
+        yield 'class with constructor side effects' => [Application::class];
+        yield 'non-model class' => [\stdClass::class];
+        yield 'non-existing class' => ['Tests\\Utils\\Models\\DoesNotExist'];
+    }
+
+    /** @dataProvider nonModelMorphTypes */
+    #[DataProvider('nonModelMorphTypes')]
+    public function testConnectRejectsNonModelMorphTypeBeforeInstantiating(string $morphType): void
+    {
+        $container = Container::getInstance();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($type: String!) {
+            createImage(input: {
+                url: "foo"
+                imageable: {
+                    connect: {
+                        type: $type
+                        id: 1
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'type' => $morphType,
+        ])->assertGraphQLErrorMessage(NestedMorphTo::morphTypeIsNotModel($morphType));
+
+        $this->assertSame($container, Container::getInstance());
         $this->assertSame(0, Image::count());
     }
 

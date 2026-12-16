@@ -5,11 +5,13 @@ namespace Tests\Integration\Cache;
 use Illuminate\Contracts\Cache\Repository as CacheRepository;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Nuwave\Lighthouse\Schema\Validator as SchemaValidator;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Post;
+use Tests\Utils\Models\Team;
 use Tests\Utils\Models\User;
 
 final class CacheDirectiveTest extends DBTestCase
@@ -192,7 +194,7 @@ final class CacheDirectiveTest extends DBTestCase
     {
         $user = factory(User::class)->create();
         $this->be($user);
-        $cacheKey = "lighthouse:auth:{$user->getKey()}:User:1:name";
+        $cacheKey = "lighthouse:auth:Tests\\Utils\\Models\\User:{$user->getKey()}:User:1:name";
 
         $this->mockResolver([
             'id' => 1,
@@ -225,6 +227,64 @@ final class CacheDirectiveTest extends DBTestCase
         ]);
 
         $this->assertSame('foobar', $this->cache->get($cacheKey));
+    }
+
+    public function testSeparatePrivateCacheForIdentitiesOfDifferentClassesWithSameId(): void
+    {
+        $user = factory(User::class)->make();
+        $user->id = 7;
+        $user->name = 'user-only';
+        $user->save();
+
+        $team = factory(Team::class)->make();
+        $team->id = 7;
+        $team->name = 'team-only';
+        $team->save();
+
+        $this->mockResolver(static fn (): array => [
+            'id' => 1,
+            'name' => Auth::user()?->getAttribute('name'),
+        ]);
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type User {
+            id: ID!
+            name: String @cache(private: true)
+        }
+
+        type Query {
+            user: User @mock
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            user {
+                name
+            }
+        }
+        GRAPHQL;
+
+        $this->be($user);
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'user' => [
+                    'name' => 'user-only',
+                ],
+            ],
+        ]);
+
+        $this->be($team);
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'user' => [
+                    'name' => 'team-only',
+                ],
+            ],
+        ]);
+
+        $this->assertSame('user-only', $this->cache->get('lighthouse:auth:Tests\Utils\Models\User:7:User:1:name'));
+        $this->assertSame('team-only', $this->cache->get('lighthouse:auth:Tests\Utils\Models\Team:7:User:1:name'));
     }
 
     public function testStoreResolverResultInCacheWhenUsingNodeDirective(): void

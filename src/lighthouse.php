@@ -386,6 +386,7 @@ return [
     |
     | If set to true, Lighthouse will shortcut queries where the client selects only the foreign key pointing to a related model.
     | Only works if the related model's primary key field is called exactly `id` for every type in your schema.
+    | It does not check that the related row exists or passes the constraints of the relation method or the global scopes of the related model, such as soft deletes, so clients may see ids of rows they hide.
     |
     */
 
@@ -467,6 +468,21 @@ return [
          * Clients must anticipate this behavior.
          */
         'exclude_empty' => env('LIGHTHOUSE_SUBSCRIPTION_EXCLUDE_EMPTY', true),
+    ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Serializable Classes
+    |--------------------------------------------------------------------------
+    |
+    | Classes Lighthouse may instantiate when it unserializes stored subscribers and contexts.
+    | Reading other objects throws, so writing to the storage does not grant code execution.
+    | Add the classes of objects in subscription arguments, request attributes and non-Eloquent users.
+    |
+    */
+
+    'serializable_classes' => [
+        Illuminate\Support\Carbon::class,
     ],
 
     /*

@@ -3,6 +3,7 @@
 namespace Tests\Integration\Execution\DataLoader;
 
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Nuwave\Lighthouse\Cache\CacheKeyAndTagsGenerator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
@@ -144,7 +145,11 @@ final class RelationBatchLoaderTest extends DBTestCase
                 );
             });
 
-        $this->countQueries($queryCount);
+        // TODO use trackQueries() after dropping PHP 8.1, phpunit-query-count-assertions counts all connections from 1.2.4 on
+        $queryCount = 0;
+        DB::listen(static function () use (&$queryCount): void {
+            ++$queryCount;
+        });
 
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -453,7 +458,7 @@ final class RelationBatchLoaderTest extends DBTestCase
         $post->user()->associate($user);
         $post->save();
 
-        $this->countQueries($queryCount);
+        $this->trackQueries();
 
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -486,7 +491,7 @@ final class RelationBatchLoaderTest extends DBTestCase
         // TODO optimize this
         $this->markTestIncomplete('The intermediary relation of dot notation is not batched with equivalent relations of fields.');
         // @phpstan-ignore-next-line Of course this terminates...
-        $this->assertSame(3, $queryCount);
+        $this->assertQueryCountMatches(3);
     }
 
     public function testBatchLoaderWithExpiredCacheEntry(): void

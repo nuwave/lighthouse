@@ -141,6 +141,7 @@ final class DeferTest extends TestCase
         $this->assertNull(Arr::get($chunks[0], 'data.user.parent'));
 
         $deferred = Arr::get($chunks[1], 'user.parent');
+        $this->assertIsArray($deferred['data']);
         $this->assertArrayHasKey('name', $deferred['data']);
         $this->assertSame($data['parent']['name'], $deferred['data']['name']);
         $this->assertArrayHasKey('parent', $deferred['data']);
@@ -394,6 +395,7 @@ final class DeferTest extends TestCase
         $this->assertNull(Arr::get($chunks[0], 'data.user.parent'));
 
         $deferred = Arr::get($chunks[1], 'user.parent');
+        $this->assertIsArray($deferred['data']);
         $this->assertArrayHasKey('name', $deferred['data']);
         $this->assertSame($data['parent']['name'], $deferred['data']['name']);
         $this->assertArrayHasKey('parent', $deferred['data']);
@@ -448,6 +450,7 @@ final class DeferTest extends TestCase
         $this->assertNull(Arr::get($chunks[0], 'data.user.parent'));
 
         $deferred = Arr::get($chunks[1], 'user.parent');
+        $this->assertIsArray($deferred['data']);
         $this->assertArrayHasKey('name', $deferred['data']);
         $this->assertSame($data['parent']['name'], $deferred['data']['name']);
         $this->assertArrayHasKey('parent', $deferred['data']);

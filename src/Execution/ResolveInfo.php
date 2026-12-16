@@ -195,7 +195,7 @@ class ResolveInfo extends BaseResolveInfo
     }
 
     /** Would there be any FieldBuilderDirectives to apply to the builder? */
-    protected static function wouldApplyFieldBuilderDirectives(ResolveInfo $resolveInfo): bool
+    public static function wouldApplyFieldBuilderDirectives(ResolveInfo $resolveInfo): bool
     {
         return self::fieldBuilderDirectives($resolveInfo)
             ->isNotEmpty();

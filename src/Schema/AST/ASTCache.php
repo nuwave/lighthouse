@@ -6,6 +6,8 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Filesystem\Filesystem;
 use Nuwave\Lighthouse\Support\Utils;
 
+use function Safe\ini_get;
+
 /**
  * @phpstan-type CacheConfig array{
  *   enable: bool|int,
@@ -16,6 +18,18 @@ use Nuwave\Lighthouse\Support\Utils;
  */
 class ASTCache
 {
+    /**
+     * Kept across Octane requests while OPcache is off, see https://github.com/nuwave/lighthouse/issues/2436.
+     *
+     * @var array<string, array{
+     *     fingerprint: string,
+     *     astArray: array<mixed>,
+     * }>
+     */
+    protected static array $loadedCacheFiles = [];
+
+    protected static ?bool $opcacheEnabled = null;
+
     protected bool $enable;
 
     protected string $path;
@@ -48,19 +62,20 @@ class ASTCache
         );
         $contents = /** @lang PHP */ "<?php return {$variable};";
 
-        Utils::atomicPut(filesystem: $this->filesystem, path: $this->path(), contents: $contents);
+        Utils::atomicPut(filesystem: $this->filesystem, path: $this->path, contents: $contents);
+        unset(static::$loadedCacheFiles[$this->path]);
     }
 
     public function clear(): void
     {
-        $this->filesystem->delete($this->path());
+        $this->filesystem->delete($this->path);
+        unset(static::$loadedCacheFiles[$this->path]);
     }
 
     /** @param  callable(): DocumentAST  $build */
     public function fromCacheOrBuild(callable $build): DocumentAST
     {
-        $path = $this->path();
-        $astArray = Utils::requireArrayOrForget($this->filesystem, $path);
+        $astArray = $this->load($this->path);
         if ($astArray !== null) {
             /** @var SerializableDocumentAST $astArray */
 
@@ -71,5 +86,72 @@ class ASTCache
         $this->set($documentAST);
 
         return $documentAST;
+    }
+
+    /** @return array<mixed>|null */
+    protected function load(string $path): ?array
+    {
+        if ($this->opcacheEnabled()) {
+            return Utils::requireArrayOrForget($this->filesystem, $path);
+        }
+
+        $fingerprint = $this->fingerprint($path);
+        if ($fingerprint === null) {
+            unset(static::$loadedCacheFiles[$path]);
+
+            return null;
+        }
+
+        $loadedCacheFile = static::$loadedCacheFiles[$path] ?? null;
+        if ($loadedCacheFile !== null && $loadedCacheFile['fingerprint'] === $fingerprint) {
+            return $loadedCacheFile['astArray'];
+        }
+
+        $astArray = Utils::requireArrayOrForget($this->filesystem, $path);
+        if ($astArray === null) {
+            unset(static::$loadedCacheFiles[$path]);
+
+            return null;
+        }
+
+        static::$loadedCacheFiles[$path] = [
+            'fingerprint' => $fingerprint,
+            'astArray' => $astArray,
+        ];
+
+        return $astArray;
+    }
+
+    protected function opcacheEnabled(): bool
+    {
+        return static::$opcacheEnabled
+            ??= $this->computeOpcacheEnabled();
+    }
+
+    protected function computeOpcacheEnabled(): bool
+    {
+        if (! extension_loaded('Zend OPcache')) {
+            return false;
+        }
+
+        $enabledForSAPI = PHP_SAPI !== 'cli'
+            || filter_var(ini_get('opcache.enable_cli'), FILTER_VALIDATE_BOOLEAN);
+
+        return filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOLEAN)
+            && $enabledForSAPI;
+    }
+
+    /** Identifies a version of the cache file without reading it, null if it does not exist. */
+    protected function fingerprint(string $path): ?string
+    {
+        clearstatcache(clear_realpath_cache: true, filename: $path);
+
+        $stat = @stat($path);
+        if ($stat === false) {
+            return null;
+        }
+
+        // Files are replaced atomically by moving a new file into place, which changes the inode
+        return "{$stat['ino']}-{$stat['mtime']}-{$stat['size']}";
     }
 }
