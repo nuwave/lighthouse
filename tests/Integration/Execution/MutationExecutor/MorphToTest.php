@@ -164,6 +164,7 @@ final class MorphToTest extends DBTestCase
         yield 'non-existing class' => ['Tests\\Utils\\Models\\DoesNotExist'];
     }
 
+    /** @dataProvider nonModelMorphTypes */
     #[DataProvider('nonModelMorphTypes')]
     public function testConnectRejectsNonModelMorphTypeBeforeInstantiating(string $morphType): void
     {
