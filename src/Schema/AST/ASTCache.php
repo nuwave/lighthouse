@@ -122,11 +122,14 @@ class ASTCache
 
     protected function opcacheEnabled(): bool
     {
+        if (! extension_loaded('Zend OPcache')) {
+            return false;
+        }
+
         $enabledForSAPI = PHP_SAPI !== 'cli'
             || filter_var(ini_get('opcache.enable_cli'), FILTER_VALIDATE_BOOLEAN);
 
-        return extension_loaded('Zend OPcache')
-            && filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOLEAN)
+        return filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOLEAN)
             && $enabledForSAPI;
     }
 
