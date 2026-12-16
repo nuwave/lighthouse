@@ -496,7 +496,7 @@ final class BelongsToManyDirectiveTest extends DBTestCase
     public function testQueryPaginatedBelongsToManyWithDuplicatesUtf8Collision(): void
     {
         if (DB::getDriverName() === 'pgsql') {
-            $this->markTestSkipped('pdo_pgsql binds strings as text, which rejects invalid UTF-8.');
+            $this->markTestSkipped('Eloquent cannot write invalid UTF-8 to bytea, and pdo_pgsql reads bytea as streams, so the collision cannot happen.');
         }
 
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
