@@ -97,7 +97,7 @@ jobs:
       fail-fast: false
       matrix: *matrix
 
-    services:
+    services: &services
       mysql:
         image: mysql:5.7
         env:
@@ -152,20 +152,7 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
 
-    services:
-      mysql:
-        image: mysql:5.7
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: test
-        ports:
-          - 3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
-      redis:
-        image: redis:6
-        ports:
-          - 6379
-        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
+    services: *services
 
     steps:
       - uses: actions/checkout@v7
@@ -195,24 +182,11 @@ jobs:
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
 
-  phpunit-host-settings:
-    name: PHPUnit with unusual host settings
+  phpunit-opcache:
+    name: PHPUnit with OPcache
     runs-on: ubuntu-latest
 
-    services:
-      mysql:
-        image: mysql:5.7
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: test
-        ports:
-          - 3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
-      redis:
-        image: redis:6
-        ports:
-          - 6379
-        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
+    services: *services
 
     steps:
       - uses: actions/checkout@v7
