@@ -79,7 +79,7 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
 
         $this->graphQL($query)->assertGraphQLError(
-            new RateLimitException('Query.foo'),
+            new RateLimitException('Query.foo', 60),
         );
     }
 
@@ -113,7 +113,7 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
 
         $this->graphQL($query)->assertGraphQLError(
-            new RateLimitException('Query.foo'),
+            new RateLimitException('Query.foo', 60),
         );
 
         // wait two minutes and assert that the limit is reset
@@ -160,7 +160,7 @@ final class ThrottleDirectiveTest extends TestCase
         $this->graphQL($query)->assertJson([
             'errors' => [
                 [
-                    'message' => (new RateLimitException('Query.foo'))->getMessage(),
+                    'message' => (new RateLimitException('Query.foo', 60))->getMessage(),
                     'extensions' => [
                         RateLimitException::RETRY_AFTER => 40,
                     ],
@@ -197,7 +197,7 @@ final class ThrottleDirectiveTest extends TestCase
         $this->graphQL($query)->assertJson([
             'errors' => [
                 [
-                    'message' => (new RateLimitException('Query.foo'))->getMessage(),
+                    'message' => (new RateLimitException('Query.foo', 60))->getMessage(),
                     'extensions' => [
                         RateLimitException::RETRY_AFTER => 20,
                     ],
@@ -231,7 +231,7 @@ final class ThrottleDirectiveTest extends TestCase
         ]);
 
         $this->graphQL(query: $query, headers: ['REMOTE_ADDR' => $ip])->assertGraphQLError(
-            new RateLimitException('Query.foo'),
+            new RateLimitException('Query.foo', 60),
         );
 
         $this->graphQL(query: $query, headers: ['REMOTE_ADDR' => $ip2])->assertJson([

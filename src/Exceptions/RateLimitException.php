@@ -14,8 +14,8 @@ class RateLimitException extends \RuntimeException implements ClientAware, Provi
 
     public function __construct(
         string $fieldReference,
-        /** The number of seconds until the field can be accessed again, if known. */
-        protected ?int $retryAfter = null,
+        /** The number of seconds until the field can be accessed again. */
+        protected int $retryAfter,
     ) {
         parent::__construct("Rate limit for {$fieldReference} exceeded. Try again later.");
     }
@@ -25,13 +25,9 @@ class RateLimitException extends \RuntimeException implements ClientAware, Provi
         return true;
     }
 
-    /** @return array{retryAfter?: int} */
+    /** @return array{retryAfter: int} */
     public function getExtensions(): array
     {
-        if ($this->retryAfter === null) {
-            return [];
-        }
-
         return [
             self::RETRY_AFTER => $this->retryAfter,
         ];
