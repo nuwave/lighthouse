@@ -6,6 +6,8 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Filesystem\Filesystem;
 use Nuwave\Lighthouse\Support\Utils;
 
+use function Safe\ini_get;
+
 /**
  * @phpstan-type CacheConfig array{
  *   enable: bool|int,
@@ -17,14 +19,13 @@ use Nuwave\Lighthouse\Support\Utils;
 class ASTCache
 {
     /**
-     * Schema cache file contents, kept for the lifetime of the PHP process.
+     * Schema cache file contents, kept for the lifetime of the PHP process when OPcache is not enabled.
      *
      * Long-running workers such as Laravel Octane resolve a fresh ASTBuilder for each request.
-     * Requiring the cache file each time would compile it and allocate the whole array again when OPcache is not enabled for the worker, see https://github.com/nuwave/lighthouse/issues/2436.
+     * Without OPcache, requiring the cache file each time would compile it and allocate the whole array again, see https://github.com/nuwave/lighthouse/issues/2436.
+     * With OPcache, requiring it returns the immutable array from shared memory without copying it.
      *
-     * Null marks a path loaded before whose file may have changed since.
-     *
-     * @var array<string, array{fingerprint: string, astArray: array<mixed>}|null>
+     * @var array<string, array{fingerprint: string, astArray: array<mixed>}>
      */
     protected static array $loaded = [];
 
@@ -61,19 +62,19 @@ class ASTCache
         $contents = /** @lang PHP */ "<?php return {$variable};";
 
         Utils::atomicPut(filesystem: $this->filesystem, path: $this->path(), contents: $contents);
-        static::$loaded[$this->path()] = null;
+        unset(static::$loaded[$this->path()]);
     }
 
     public function clear(): void
     {
         $this->filesystem->delete($this->path());
-        static::$loaded[$this->path()] = null;
+        unset(static::$loaded[$this->path()]);
     }
 
     /** Forget all schema cache file contents kept in memory, the files on disk are not affected. */
     public static function forgetLoaded(): void
     {
-        static::$loaded = array_fill_keys(array_keys(static::$loaded), null);
+        static::$loaded = [];
     }
 
     /** @param  callable(): DocumentAST  $build */
@@ -99,9 +100,13 @@ class ASTCache
      */
     protected function load(string $path): ?array
     {
+        if ($this->opcacheEnabled()) {
+            return Utils::requireArrayOrForget($this->filesystem, $path);
+        }
+
         $fingerprint = $this->fingerprint($path);
         if ($fingerprint === null) {
-            static::$loaded[$path] = null;
+            unset(static::$loaded[$path]);
 
             return null;
         }
@@ -111,14 +116,9 @@ class ASTCache
             return $loaded['astArray'];
         }
 
-        // OPcache may still hold a previous version of the file within opcache.revalidate_freq or with the same mtime, which would then be kept in memory under the fingerprint of the new file
-        if (function_exists('opcache_invalidate')) {
-            opcache_invalidate($path, force: array_key_exists($path, static::$loaded));
-        }
-
         $astArray = Utils::requireArrayOrForget($this->filesystem, $path);
         if ($astArray === null) {
-            static::$loaded[$path] = null;
+            unset(static::$loaded[$path]);
 
             return null;
         }
@@ -129,6 +129,12 @@ class ASTCache
         ];
 
         return $astArray;
+    }
+
+    protected function opcacheEnabled(): bool
+    {
+        return extension_loaded('Zend OPcache')
+            && filter_var(ini_get(PHP_SAPI === 'cli' ? 'opcache.enable_cli' : 'opcache.enable'), FILTER_VALIDATE_BOOLEAN);
     }
 
     /** Identifies a version of the cache file without reading it, null if it does not exist. */
