@@ -2,12 +2,14 @@
 
 namespace Nuwave\Lighthouse\Execution;
 
+use Illuminate\Contracts\Database\ModelIdentifier;
 use Illuminate\Http\Request;
 use Illuminate\Queue\SerializesAndRestoresModelIdentifiers;
 use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Support\Contracts\CreatesContext;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Nuwave\Lighthouse\Support\Contracts\SerializesContext;
+use Nuwave\Lighthouse\Support\Utils;
 
 class ContextSerializer implements SerializesContext
 {
@@ -42,8 +44,7 @@ class ContextSerializer implements SerializesContext
         [
             'request' => $rawRequest,
             'user' => $rawUser
-            // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
-        ] = unserialize($context);
+        ] = Utils::unserializeAllowing($context, [ModelIdentifier::class]);
 
         if ($rawRequest) {
             $request = new Request(

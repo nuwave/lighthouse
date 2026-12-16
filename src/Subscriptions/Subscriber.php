@@ -15,6 +15,7 @@ use Illuminate\Support\Str;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
 use Nuwave\Lighthouse\Support\Contracts\SerializesContext;
+use Nuwave\Lighthouse\Support\Utils;
 
 class Subscriber
 {
@@ -104,12 +105,14 @@ class Subscriber
     /** @param  array<string, mixed>  $data */
     public function __unserialize(array $data): void
     {
+        Utils::assertRestored($data);
+
         $this->channel = $data['channel'];
         $this->topic = $data['topic'];
 
         $documentNode = AST::fromArray(
             // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
-            unserialize($data['query']),
+            unserialize($data['query'], ['allowed_classes' => false]),
         );
         assert($documentNode instanceof DocumentNode, 'We know the type since it is set during construction and serialized.');
 

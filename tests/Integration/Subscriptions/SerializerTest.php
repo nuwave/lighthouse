@@ -8,6 +8,7 @@ use Nuwave\Lighthouse\Execution\ContextSerializer;
 use Tests\DBTestCase;
 use Tests\EnablesSubscriptionServiceProvider;
 use Tests\Utils\Models\User;
+use Tests\Utils\Subscriptions\Gadget;
 
 final class SerializerTest extends DBTestCase
 {
@@ -44,5 +45,24 @@ final class SerializerTest extends DBTestCase
         $unserializedUser = $unserialized->user();
         $this->assertNotNull($unserializedUser);
         $this->assertSame($user->getKey(), $unserializedUser->getKey());
+    }
+
+    public function testUnserializeRejectsPlantedObject(): void
+    {
+        $serializer = new ContextSerializer(new ContextFactory());
+
+        $this->expectExceptionMessage(Gadget::class);
+        $serializer->unserialize(serialize([
+            'request' => [
+                'query' => [],
+                'request' => [],
+                'attributes' => ['planted' => new Gadget()],
+                'cookies' => [],
+                'files' => [],
+                'server' => [],
+                'content' => '',
+            ],
+            'user' => null,
+        ]));
     }
 }

@@ -162,6 +162,7 @@ Thus, the field's return type must be `Boolean!`.
 Once a [queue worker](https://laravel.com/docs/queues#running-the-queue-worker) picks up the job, it executes the underlying field resolver.
 Errors that occur during execution are reported through the Laravel exception handler.
 The handlers in the `config/lighthouse.php` option `error_handlers` are not called.
+The job only restores objects of the classes in the `config/lighthouse.php` option `serializable_classes`, see [Serializable Classes](../subscriptions/getting-started.md#serializable-classes).
 """
 directive @async(
   """

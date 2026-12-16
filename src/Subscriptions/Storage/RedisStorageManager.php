@@ -9,6 +9,7 @@ use Illuminate\Redis\Connections\Connection as RedisConnection;
 use Illuminate\Support\Collection;
 use Nuwave\Lighthouse\Subscriptions\Contracts\StoresSubscriptions;
 use Nuwave\Lighthouse\Subscriptions\Subscriber;
+use Nuwave\Lighthouse\Support\Utils as LighthouseUtils;
 
 /**
  * Stores subscribers and topics in redis.
@@ -78,7 +79,7 @@ class RedisStorageManager implements StoresSubscriptions
 
         $subscribersCollection = (new Collection($subscribers))
             ->filter()
-            ->map(static function (?string $subscriber) use (&$missingKeys): ?Subscriber {
+            ->map(function (?string $subscriber) use (&$missingKeys): ?Subscriber {
                 // Some entries may be expired.
                 if ($subscriber === null) {
                     return null;
@@ -86,8 +87,10 @@ class RedisStorageManager implements StoresSubscriptions
 
                 // Other entries may contain invalid values.
                 try {
-                    // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
-                    $subscriber = unserialize($subscriber);
+                    $subscriber = $this->unserializeSubscriber($subscriber);
+                    if ($subscriber === null) {
+                        return null;
+                    }
 
                     // This key exists so remove it from the list of missing keys.
                     $missingKeys = array_diff($missingKeys, [$subscriber->channel]);
@@ -164,8 +167,16 @@ class RedisStorageManager implements StoresSubscriptions
         $subscriber = $this->connection->command('get', [$channelKey]);
 
         return is_string($subscriber)
-            // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
-            ? unserialize($subscriber)
+            ? $this->unserializeSubscriber($subscriber)
+            : null;
+    }
+
+    protected function unserializeSubscriber(string $serialized): ?Subscriber
+    {
+        $subscriber = LighthouseUtils::unserializeAllowing($serialized, [Subscriber::class]);
+
+        return $subscriber instanceof Subscriber
+            ? $subscriber
             : null;
     }
 

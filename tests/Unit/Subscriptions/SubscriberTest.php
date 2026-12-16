@@ -12,6 +12,7 @@ use Nuwave\Lighthouse\Subscriptions\Subscriber;
 use Tests\EnablesSubscriptionServiceProvider;
 use Tests\TestCase;
 use Tests\TestsSerialization;
+use Tests\Utils\Subscriptions\Gadget;
 
 final class SubscriberTest extends TestCase
 {
@@ -96,5 +97,41 @@ final class SubscriberTest extends TestCase
         $channel = $encryptedSubscriber->channel;
 
         $this->assertStringStartsWith('private-lighthouse-', $channel);
+    }
+
+    public function testUnserializeRejectsObjectPlantedInQuery(): void
+    {
+        $this->expectException(\TypeError::class);
+        $this->unserializeSubscriber(query: serialize(new Gadget()), args: []);
+    }
+
+    public function testUnserializeRejectsObjectPlantedInArgs(): void
+    {
+        $this->expectExceptionMessage(Gadget::class);
+        $this->unserializeSubscriber(query: serialize([]), args: ['planted' => new Gadget()]);
+    }
+
+    /**
+     * Unserialize data shaped like the output of Subscriber::__serialize(), without constructing a Subscriber.
+     *
+     * @param  array<string, mixed>  $args
+     */
+    private function unserializeSubscriber(string $query, array $args): void
+    {
+        $data = serialize([
+            'socket_id' => null,
+            'channel' => 'planted',
+            'topic' => 'topic',
+            'query' => $query,
+            'field_name' => 'baz',
+            'args' => $args,
+            'variables' => [],
+            'context' => 'foo',
+        ]);
+        $subscriberClass = Subscriber::class;
+        $classLength = strlen($subscriberClass);
+
+        // @phpstan-ignore theCodingMachineSafe.function (Safe\unserialize is not available in thecodingmachine/safe ^1 and ^2)
+        unserialize("O:{$classLength}:\"{$subscriberClass}\"" . substr($data, 1), ['allowed_classes' => [Subscriber::class]]);
     }
 }

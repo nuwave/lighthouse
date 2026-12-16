@@ -17,6 +17,14 @@ final class RedisStorageManagerTest extends TestCase
 {
     use EnablesSubscriptionServiceProvider;
 
+    protected function getEnvironmentSetUp($app): void
+    {
+        parent::getEnvironmentSetUp($app);
+
+        $app->make(ConfigRepository::class)
+            ->set('lighthouse.serializable_classes', [DummySubscriber::class]);
+    }
+
     /**
      * TODO remove when an official replacement for withConsecutive is available.
      *
