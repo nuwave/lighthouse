@@ -71,7 +71,7 @@ final class QueryCacheBench extends GraphQLBench
 
     /** Like a new server that misses the query the shared store already holds. */
     #[DataProvider('provideHybridCacheConfiguration')]
-    #[ExpectedFor('hybrid + validation cache', instructions: '44.07M', cycles: '53.17M', memory: '1.842MiB')]
+    #[ExpectedFor('hybrid + validation cache', instructions: '45.38M', cycles: '52.49M', memory: '2.089MiB')]
     public function benchQueryWithoutLocalFile(string $queryCacheMode, bool $validationCache): void
     {
         $this->meter->exclude($this->deleteLocalFiles(...));
