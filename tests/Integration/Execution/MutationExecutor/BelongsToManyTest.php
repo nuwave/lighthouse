@@ -110,13 +110,11 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testSyncWithoutDetaching(): void
     {
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
-            createUser(input: {
-                name: "user1"
-            }) {
-                id
-            }
             createRole(input: {
                 name: "foobar"
                 users: {
@@ -128,14 +126,19 @@ final class BelongsToManyTest extends DBTestCase
                 }
             }) {
                 id
-                users {
-                    id
-                }
             }
+        }
+        GRAPHQL)->assertGraphQLErrorFree();
+
+        $role = Role::query()->sole();
+        $user2 = User::query()->where('name', 'user2')->sole();
+
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation {
             updateRole(input: {
-                id: 1
+                id: {$role->id}
                 users: {
-                    syncWithoutDetaching: [1]
+                    syncWithoutDetaching: [{$user1->id}]
                 }
             }) {
                 id
@@ -146,25 +149,14 @@ final class BelongsToManyTest extends DBTestCase
         }
         GRAPHQL)->assertJson([
             'data' => [
-                'createUser' => [
-                    'id' => '1',
-                ],
-                'createRole' => [
-                    'id' => '1',
-                    'users' => [
-                        [
-                            'id' => '2',
-                        ],
-                    ],
-                ],
                 'updateRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'users' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                         ],
                     ],
                 ],
@@ -174,7 +166,7 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testCreateWithNewBelongsToMany(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createRole(input: {
                 name: "foobar"
@@ -197,14 +189,19 @@ final class BelongsToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $role = Role::query()->sole();
+        $bar = User::query()->where('name', 'bar')->sole();
+
+        $response->assertJson([
             'data' => [
                 'createRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'foobar',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $bar->id,
                             'name' => 'bar',
                         ],
                     ],
@@ -267,7 +264,7 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testUpsertBelongsToManyWithoutId(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertRole(input: {
                 name: "is_user"
@@ -290,18 +287,24 @@ final class BelongsToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $role = Role::query()->sole();
+        $user1 = User::query()->where('name', 'user1')->sole();
+        $user2 = User::query()->where('name', 'user2')->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'is_user',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                             'name' => 'user1',
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                             'name' => 'user2',
                         ],
                     ],
@@ -309,29 +312,28 @@ final class BelongsToManyTest extends DBTestCase
             ],
         ]);
 
-        $role = Role::query()->firstOrFail();
         $this->assertCount(2, $role->users()->get());
         $this->assertSame('is_user', $role->name);
     }
 
     public function testCreateAndConnectWithBelongsToMany(): void
     {
-        $user = factory(User::class)->make();
-        $this->assertInstanceOf(User::class, $user);
-        $user->name = 'user_one';
-        $user->save();
+        $userOne = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $userOne);
+        $userOne->name = 'user_one';
+        $userOne->save();
 
-        $user = factory(User::class)->make();
-        $this->assertInstanceOf(User::class, $user);
-        $user->name = 'user_two';
-        $user->save();
+        $userTwo = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $userTwo);
+        $userTwo->name = 'user_two';
+        $userTwo->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             createRole(input: {
                 name: "foobar"
                 users: {
-                    connect: [1, 2]
+                    connect: [{$userOne->id}, {$userTwo->id}]
                 }
             }) {
                 id
@@ -342,18 +344,22 @@ final class BelongsToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $role = Role::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'foobar',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $userOne->id,
                             'name' => 'user_one',
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $userTwo->id,
                             'name' => 'user_two',
                         ],
                     ],
@@ -364,23 +370,23 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testUpsertUsingCreationAndConnectWithBelongsToMany(): void
     {
-        $user = factory(User::class)->make();
-        $this->assertInstanceOf(User::class, $user);
-        $user->name = 'user_one';
-        $user->save();
+        $userOne = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $userOne);
+        $userOne->name = 'user_one';
+        $userOne->save();
 
-        $user = factory(User::class)->make();
-        $this->assertInstanceOf(User::class, $user);
-        $user->name = 'user_two';
-        $user->save();
+        $userTwo = factory(User::class)->make();
+        $this->assertInstanceOf(User::class, $userTwo);
+        $userTwo->name = 'user_two';
+        $userTwo->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             upsertRole(input: {
                 id: 1
                 name: "foobar"
                 users: {
-                    connect: [1, 2]
+                    connect: [{$userOne->id}, {$userTwo->id}]
                 }
             }) {
                 id
@@ -398,11 +404,11 @@ final class BelongsToManyTest extends DBTestCase
                     'name' => 'foobar',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $userOne->id,
                             'name' => 'user_one',
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $userTwo->id,
                             'name' => 'user_two',
                         ],
                     ],
@@ -418,10 +424,10 @@ final class BelongsToManyTest extends DBTestCase
         $role->name = 'is_admin';
         $role->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateRole(input: {
-                id: 1
+                id: {$role->id}
                 name: "is_user"
                 users: {
                     create: [
@@ -442,18 +448,23 @@ final class BelongsToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $user1 = User::query()->where('name', 'user1')->sole();
+        $user2 = User::query()->where('name', 'user2')->sole();
+
+        $response->assertJson([
             'data' => [
                 'updateRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'is_user',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                             'name' => 'user1',
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                             'name' => 'user2',
                         ],
                     ],
@@ -468,12 +479,13 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(Role::class)->create();
+        $role = factory(Role::class)->create();
+        $this->assertInstanceOf(Role::class, $role);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateRole(input: {
-                id: 1
+                id: {$role->id}
                 name: "is_user"
                 users: {
                     create: null
@@ -497,7 +509,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 'updateRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'is_user',
                     'users' => [],
                 ],
@@ -512,10 +524,10 @@ final class BelongsToManyTest extends DBTestCase
         $role->name = 'is_admin';
         $role->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateRole(input: {
-                id: 1
+                id: {$role->id}
                 name: "is_user"
                 users: {
                     upsert: [
@@ -541,7 +553,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 'updateRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'is_user',
                     'users' => [
                         [
@@ -578,23 +590,25 @@ final class BelongsToManyTest extends DBTestCase
         $role->name = 'is_admin';
         $role->save();
 
-        $role->users()
-            ->attach(
-                factory(User::class, 2)->create(),
-            );
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
+        $role->users()->attach($user1);
+        $role->users()->attach($user2);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Role(input: {
-                id: 1
+                id: {$role->id}
                 name: "is_user"
                 users: {
                     {$action}: [{
-                        id: 1
+                        id: {$user1->id}
                         name: "user1"
                     },
                     {
-                        id: 2
+                        id: {$user2->id}
                         name: "user2"
                     }]
                 }
@@ -610,15 +624,15 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Role" => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'is_user',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                             'name' => 'user1',
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                             'name' => 'user2',
                         ],
                     ],
@@ -640,18 +654,20 @@ final class BelongsToManyTest extends DBTestCase
         $role->name = 'is_admin';
         $role->save();
 
-        $role->users()
-            ->attach(
-                factory(User::class, 2)->create(),
-            );
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
+        $role->users()->attach($user1);
+        $role->users()->attach($user2);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Role(input: {
-                id: 1
+                id: {$role->id}
                 name: "is_user"
                 users: {
-                    delete: [1]
+                    delete: [{$user1->id}]
                 }
             }) {
                 id
@@ -664,11 +680,11 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Role" => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'is_user',
                     'users' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                     ],
                 ],
@@ -679,30 +695,32 @@ final class BelongsToManyTest extends DBTestCase
         $this->assertCount(1, $role->users()->get());
         $this->assertSame('is_user', $role->name);
 
-        $this->assertNull(User::find(1));
-        $this->assertNotNull(User::find(2));
+        $this->assertNull(User::find($user1->id));
+        $this->assertNotNull(User::find($user2->id));
     }
 
     /** @dataProvider existingModelMutations */
     #[DataProvider('existingModelMutations')]
     public function testConnectWithBelongsToMany(string $action): void
     {
-        factory(User::class)->create();
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
 
         $role = factory(Role::class)->create();
         $this->assertInstanceOf(Role::class, $role);
 
         $role->users()
-            ->attach(
-                factory(User::class)->create(),
-            );
+            ->attach($user2);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Role(input: {
-                id: 1
+                id: {$role->id}
                 users: {
-                    connect: [1]
+                    connect: [{$user1->id}]
                 }
             }) {
                 id
@@ -715,13 +733,13 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Role" => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'users' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                         ],
                     ],
                 ],
@@ -736,21 +754,23 @@ final class BelongsToManyTest extends DBTestCase
     #[DataProvider('existingModelMutations')]
     public function testSyncWithBelongsToMany(string $action): void
     {
-        factory(User::class)->create();
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
 
         $role = factory(Role::class)->create();
         $this->assertInstanceOf(Role::class, $role);
         $role->users()
-            ->attach(
-                factory(User::class)->create(),
-            );
+            ->attach($user2);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Role(input: {
-                id: 1
+                id: {$role->id}
                 users: {
-                    sync: [1, 2]
+                    sync: [{$user1->id}, {$user2->id}]
                 }
             }) {
                 id
@@ -763,13 +783,13 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Role" => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'users' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                         ],
                     ],
                 ],
@@ -787,17 +807,19 @@ final class BelongsToManyTest extends DBTestCase
         $role = factory(Role::class)->create();
         $this->assertInstanceOf(Role::class, $role);
 
-        $role->users()
-            ->attach(
-                factory(User::class, 2)->create(),
-            );
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
+        $role->users()->attach($user1);
+        $role->users()->attach($user2);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Role(input: {
-                id: 1
+                id: {$role->id}
                 users: {
-                    disconnect: [1]
+                    disconnect: [{$user1->id}]
                 }
             }) {
                 id
@@ -809,10 +831,10 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Role" => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'users' => [
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                     ],
                 ],
@@ -822,20 +844,23 @@ final class BelongsToManyTest extends DBTestCase
         $role = Role::query()->firstOrFail();
         $this->assertCount(1, $role->users()->get());
 
-        $this->assertNotNull(User::find(1));
-        $this->assertNotNull(User::find(2));
+        $this->assertNotNull(User::find($user1->id));
+        $this->assertNotNull(User::find($user2->id));
     }
 
     public function testSyncExistingUsersDuringCreateToABelongsToManyRelation(): void
     {
-        factory(User::class, 2)->create();
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             createRole(input: {
                 name: "foobar"
                 users: {
-                    sync: [1, 2]
+                    sync: [{$user1->id}, {$user2->id}]
                 }
             }) {
                 id
@@ -845,17 +870,21 @@ final class BelongsToManyTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $role = Role::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createRole' => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'name' => 'foobar',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                     ],
                 ],
@@ -865,15 +894,18 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testSyncExistingUsersDuringCreateUsingUpsertToABelongsToManyRelation(): void
     {
-        factory(User::class, 2)->create();
+        $user1 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user1);
+        $user2 = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user2);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             upsertRole(input: {
                 id: 1
                 name: "foobar"
                 users: {
-                    sync: [1, 2]
+                    sync: [{$user1->id}, {$user2->id}]
                 }
             }) {
                 id
@@ -890,10 +922,10 @@ final class BelongsToManyTest extends DBTestCase
                     'name' => 'foobar',
                     'users' => [
                         [
-                            'id' => '1',
+                            'id' => (string) $user1->id,
                         ],
                         [
-                            'id' => '2',
+                            'id' => (string) $user2->id,
                         ],
                     ],
                 ],
@@ -917,7 +949,7 @@ final class BelongsToManyTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Role(input: {
-                id: 1
+                id: {$role->id}
                 users: {
                     sync: []
                 }
@@ -932,7 +964,7 @@ final class BelongsToManyTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Role" => [
-                    'id' => '1',
+                    'id' => (string) $role->id,
                     'users' => [],
                 ],
             ],
@@ -948,25 +980,27 @@ final class BelongsToManyTest extends DBTestCase
         $user = factory(User::class)->create();
         $this->assertInstanceOf(User::class, $user);
 
-        factory(Role::class)->create();
+        $role1 = factory(Role::class)->create();
+        $this->assertInstanceOf(Role::class, $role1);
 
         $role2 = factory(Role::class)->create();
+        $this->assertInstanceOf(Role::class, $role2);
         $user->roles()->attach($role2);
 
         $meta = Lorem::sentence();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
-        mutation ($meta: String) {
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation (\$meta: String) {
             pivotsUpdateUser(input: {
-                id: 1,
+                id: {$user->id},
                 roles: {
                     sync: [
                         {
-                            id: 1,
-                            meta: $meta
+                            id: {$role1->id},
+                            meta: \$meta
                         },
                         {
-                            id: 2
+                            id: {$role2->id}
                         }
                     ]
                 },
@@ -986,13 +1020,13 @@ final class BelongsToManyTest extends DBTestCase
                 'pivotsUpdateUser' => [
                     'roles' => [
                         [
-                            'id' => 2,
+                            'id' => $role2->id,
                             'pivot' => [
                                 'meta' => null,
                             ],
                         ],
                         [
-                            'id' => 1,
+                            'id' => $role1->id,
                             'pivot' => [
                                 'meta' => $meta,
                             ],
@@ -1008,21 +1042,22 @@ final class BelongsToManyTest extends DBTestCase
         $user = factory(User::class)->create();
         $this->assertInstanceOf(User::class, $user);
 
-        factory(Role::class)->create();
+        $role1 = factory(Role::class)->create();
+        $this->assertInstanceOf(Role::class, $role1);
         $role2 = factory(Role::class)->create();
         $user->roles()->attach($role2);
 
         $meta = Lorem::sentence();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
-        mutation ($meta: String) {
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation (\$meta: String) {
             pivotsUpdateUser(input: {
-                id: 1,
+                id: {$user->id},
                 roles: {
                     syncWithoutDetaching: [
                         {
-                            id: 1,
-                            meta: $meta
+                            id: {$role1->id},
+                            meta: \$meta
                         }
                     ]
                 },
@@ -1058,20 +1093,22 @@ final class BelongsToManyTest extends DBTestCase
 
     public function testConnectUserWithRoleAndPivotMetaByUsingConnect(): void
     {
-        factory(User::class)->create();
-        factory(Role::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+        $role = factory(Role::class)->create();
+        $this->assertInstanceOf(Role::class, $role);
 
         $meta = Lorem::sentence();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
-        mutation ($meta: String) {
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        mutation (\$meta: String) {
             pivotsUpdateUser(input: {
-                id: 1,
+                id: {$user->id},
                 roles: {
                     connect: [
                         {
-                            id: 1,
-                            meta: $meta
+                            id: {$role->id},
+                            meta: \$meta
                         }
                     ]
                 },

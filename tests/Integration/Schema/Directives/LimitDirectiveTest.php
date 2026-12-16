@@ -230,7 +230,7 @@ final class LimitDirectiveTest extends DBTestCase
 
         $task = $data[0];
         $this->assertInstanceOf(Task::class, $task);
-        $this->assertSame(3, $task->id);
+        $this->assertSame($user2->id, $task->user_id);
 
         $this
             ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -247,23 +247,19 @@ final class LimitDirectiveTest extends DBTestCase
                 'data' => [
                     'user' => [
                         [
-                            'id' => 1,
-                            'tasks' => [
-                                [
-                                    'id' => 1,
-                                ],
-                            ],
+                            'id' => $user1->id,
                         ],
                         [
-                            'id' => 2,
+                            'id' => $user2->id,
                             'tasks' => [
                                 [
-                                    'id' => 3,
+                                    'id' => $task->id,
                                 ],
                             ],
                         ],
                     ],
                 ],
-            ]);
+            ])
+            ->assertJsonCount(1, 'data.user.0.tasks');
     }
 }

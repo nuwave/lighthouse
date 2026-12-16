@@ -83,7 +83,7 @@ final class HasOneTest extends DBTestCase
 
     public function testCreateWithNewHasOne(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -101,13 +101,18 @@ final class HasOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+        $post = Post::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -117,7 +122,7 @@ final class HasOneTest extends DBTestCase
 
     public function testUpsertWithNewHasOne(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -136,10 +141,14 @@ final class HasOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
                         'id' => '2',
@@ -188,7 +197,7 @@ final class HasOneTest extends DBTestCase
 
     public function testUpsertHasOneWithoutID(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 name: "foo"
@@ -206,13 +215,18 @@ final class HasOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+        $post = Post::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -222,7 +236,7 @@ final class HasOneTest extends DBTestCase
 
     public function testUpsertHasOneWithIDNull(): void
     {
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertTask(input: {
                 name: "foo"
@@ -241,13 +255,18 @@ final class HasOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+        $post = Post::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -257,12 +276,13 @@ final class HasOneTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateTask(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     create: null
@@ -298,12 +318,13 @@ final class HasOneTest extends DBTestCase
     #[DataProvider('existingModelMutations')]
     public function testUpdateWithNewHasOne(string $action): void
     {
-        factory(Task::class)->create();
+        $task = factory(Task::class)->create();
+        $this->assertInstanceOf(Task::class, $task);
 
-        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     create: {
@@ -319,13 +340,16 @@ final class HasOneTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $post = Post::query()->sole();
+        $response->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -340,15 +364,14 @@ final class HasOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->post()
-            ->save(
-                factory(Post::class)->create(),
-            );
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     create: {
@@ -376,19 +399,18 @@ final class HasOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->post()
-            ->save(
-                factory(Post::class)->create(),
-            );
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     update: {
-                        id: 1
+                        id: {$post->id}
                         title: "bar"
                     }
                 }
@@ -404,10 +426,10 @@ final class HasOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -422,19 +444,18 @@ final class HasOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->post()
-            ->save(
-                factory(Post::class)->create(),
-            );
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     upsert: {
-                        id: 1
+                        id: {$post->id}
                         title: "bar"
                     }
                 }
@@ -450,10 +471,10 @@ final class HasOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -468,15 +489,14 @@ final class HasOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->post()
-            ->save(
-                factory(Post::class)->create(),
-            );
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     upsert: {
@@ -495,10 +515,10 @@ final class HasOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => [
-                        'id' => '1',
+                        'id' => (string) $post->id,
                         'title' => 'bar',
                     ],
                 ],
@@ -520,14 +540,16 @@ final class HasOneTest extends DBTestCase
         $this->assertInstanceOf(Post::class, $post);
         $task->post()->save($post);
 
+        $nonExistingPostID = $post->id + 1;
+
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     upsert: {
-                        id: 2
+                        id: {$nonExistingPostID}
                         title: "bar"
                     }
                 }
@@ -535,7 +557,7 @@ final class HasOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has a different ID than 2. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+        GRAPHQL)->assertGraphQLErrorMessage("Cannot upsert a related model: the Post of this Task has a different ID than {$nonExistingPostID}. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.");
 
         $this->assertSame(1, Post::count());
         $this->assertNotSame('bar', $post->refresh()->title);
@@ -555,7 +577,7 @@ final class HasOneTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     upsert: {
@@ -586,11 +608,11 @@ final class HasOneTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 postTitle: {
                     upsert: {
-                        id: 1
+                        id: {$post->id}
                         title: "bar"
                     }
                 }
@@ -641,10 +663,10 @@ final class HasOneTest extends DBTestCase
         $this->assertInstanceOf(Post::class, $post);
         $task->post()->save($post);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateTask(input: {
-                id: 1
+                id: {$task->id}
                 post: {
                     upsert: {
                         id: {
@@ -682,11 +704,11 @@ final class HasOneTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
                     upsert: {
-                        id: 2
+                        id: {$otherTasksPost->id}
                         title: "bar"
                     }
                 }
@@ -694,7 +716,7 @@ final class HasOneTest extends DBTestCase
                 id
             }
         }
-        GRAPHQL)->assertGraphQLErrorMessage('Cannot upsert a related model: the Post of this Task has a different ID than 2. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.');
+        GRAPHQL)->assertGraphQLErrorMessage("Cannot upsert a related model: the Post of this Task has a different ID than {$otherTasksPost->id}. To modify the Post, omit the ID or use its own. To replace it, delete it in a separate mutation first, then create the new one.");
 
         $otherTasksPost->refresh();
         $this->assertSame($otherTask->id, $otherTasksPost->task_id);
@@ -709,18 +731,17 @@ final class HasOneTest extends DBTestCase
         $task = factory(Task::class)->create();
         $this->assertInstanceOf(Task::class, $task);
 
-        $task->post()
-            ->save(
-                factory(Post::class)->create(),
-            );
+        $post = factory(Post::class)->create();
+        $this->assertInstanceOf(Post::class, $post);
+        $task->post()->save($post);
 
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$action}Task(input: {
-                id: 1
+                id: {$task->id}
                 name: "foo"
                 post: {
-                    delete: 1
+                    delete: {$post->id}
                 }
             }) {
                 id
@@ -734,7 +755,7 @@ final class HasOneTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 "{$action}Task" => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'post' => null,
                 ],

@@ -97,7 +97,8 @@ final class UpsertManyDirectiveTest extends DBTestCase
 
     public function testNestedInsertOnInputList(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
         type Mutation {
@@ -126,10 +127,10 @@ final class UpsertManyDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateUser(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: [
                     {
@@ -146,7 +147,7 @@ final class UpsertManyDirectiveTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL)->assertSimilarJson([
             'data' => [
                 'updateUser' => [
                     'name' => 'foo',
@@ -186,7 +187,7 @@ final class UpsertManyDirectiveTest extends DBTestCase
         }
 GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUsers(inputs: [
                 {
@@ -202,15 +203,20 @@ GRAPHQL;
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $foo = User::query()->where('name', 'foo')->sole();
+        $bar = User::query()->where('name', 'bar')->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertUsers' => [
                     [
-                        'id' => 1,
+                        'id' => $foo->id,
                         'name' => 'foo',
                     ],
                     [
-                        'id' => 2,
+                        'id' => $bar->id,
                         'name' => 'bar',
                     ],
                 ],

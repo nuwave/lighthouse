@@ -4,6 +4,7 @@ namespace Tests\Integration\Schema\Directives;
 
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Task;
 use Tests\Utils\Models\User;
 
 final class InjectDirectiveTest extends DBTestCase
@@ -11,6 +12,7 @@ final class InjectDirectiveTest extends DBTestCase
     public function testCreateFromInputObjectWithDeepInjection(): void
     {
         $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
         $this->be($user);
 
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
@@ -33,7 +35,7 @@ final class InjectDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             createTask(input: {
                 name: "foo"
@@ -45,13 +47,17 @@ final class InjectDirectiveTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $task = Task::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createTask' => [
-                    'id' => '1',
+                    'id' => (string) $task->id,
                     'name' => 'foo',
                     'user' => [
-                        'id' => '1',
+                        'id' => (string) $user->id,
                     ],
                 ],
             ],
@@ -116,7 +122,7 @@ final class InjectDirectiveTest extends DBTestCase
                     ],
                 ],
             ],
-        ])->assertJson([
+        ])->assertSimilarJson([
             'data' => [
                 'updateUser' => [
                     'tasks' => [

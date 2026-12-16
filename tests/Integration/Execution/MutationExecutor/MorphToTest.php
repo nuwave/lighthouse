@@ -102,14 +102,14 @@ final class MorphToTest extends DBTestCase
         $task->name = 'first_task';
         $task->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             createImage(input: {
                 url: "foo"
                 imageable: {
                     connect: {
-                        type: "Tests\\Utils\\Models\\Task"
-                        id: 1
+                        type: "Tests\\\\Utils\\\\Models\\\\Task"
+                        id: {$task->id}
                     }
                 }
             }) {
@@ -121,13 +121,17 @@ final class MorphToTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $image = Image::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createImage' => [
-                    'id' => '1',
+                    'id' => (string) $image->id,
                     'url' => 'foo',
                     'imageable' => [
-                        'id' => '1',
+                        'id' => (string) $task->id,
                         'name' => 'first_task',
                     ],
                 ],
@@ -207,14 +211,14 @@ final class MorphToTest extends DBTestCase
         $task->name = 'first_task';
         $task->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             createImageWithEnumType(input: {
                 url: "foo"
                 imageable: {
                     connect: {
                         type: TASK
-                        id: 1
+                        id: {$task->id}
                     }
                 }
             }) {
@@ -226,13 +230,17 @@ final class MorphToTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $image = Image::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'createImageWithEnumType' => [
-                    'id' => '1',
+                    'id' => (string) $image->id,
                     'url' => 'foo',
                     'imageable' => [
-                        'id' => '1',
+                        'id' => (string) $task->id,
                         'name' => 'first_task',
                     ],
                 ],
@@ -247,15 +255,15 @@ final class MorphToTest extends DBTestCase
         $task->name = 'first_task';
         $task->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             upsertImage(input: {
                 id: 1
                 url: "foo"
                 imageable: {
                     connect: {
-                        type: "Tests\\Utils\\Models\\Task"
-                        id: 1
+                        type: "Tests\\\\Utils\\\\Models\\\\Task"
+                        id: {$task->id}
                     }
                 }
             }) {
@@ -273,7 +281,7 @@ final class MorphToTest extends DBTestCase
                     'id' => '1',
                     'url' => 'foo',
                     'imageable' => [
-                        'id' => '1',
+                        'id' => (string) $task->id,
                         'name' => 'first_task',
                     ],
                 ],
@@ -283,12 +291,13 @@ final class MorphToTest extends DBTestCase
 
     public function testAllowsNullOperations(): void
     {
-        factory(Image::class)->create();
+        $image = factory(Image::class)->create();
+        $this->assertInstanceOf(Image::class, $image);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateImage(input: {
-                id: 1
+                id: {$image->id}
                 url: "foo"
                 imageable: {
                     connect: null
@@ -338,7 +347,7 @@ final class MorphToTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$field}(input: {
-                id: 1
+                id: {$image->id}
                 url: "foo"
                 imageable: {
                     disconnect: true
@@ -380,7 +389,7 @@ final class MorphToTest extends DBTestCase
         $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             {$field}(input: {
-                id: 1
+                id: {$image->id}
                 url: "foo"
                 imageable: {
                     delete: true

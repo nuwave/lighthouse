@@ -357,7 +357,7 @@ final class RelationBatchLoaderTest extends DBTestCase
         }
         GRAPHQL;
 
-        factory(User::class, 2)
+        $users = factory(User::class, 2)
             ->create()
             ->each(static function (User $user): void {
                 $user->tasks()->saveMany(
@@ -365,10 +365,17 @@ final class RelationBatchLoaderTest extends DBTestCase
                 );
             });
 
+        $firstUser = $users->get(0);
+        $this->assertInstanceOf(User::class, $firstUser);
+        [$task1, $task2, $task3] = $firstUser->tasks()->orderBy('id')->get()->all();
+        $secondUser = $users->get(1);
+        $this->assertInstanceOf(User::class, $secondUser);
+        [$task4, $task5, $task6] = $secondUser->tasks()->orderBy('id')->get()->all();
+
         $this
-            ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            ->graphQL(/** @lang GraphQL */ <<<GRAPHQL
             {
-                user(id: 1) {
+                user(id: {$firstUser->id}) {
                     tasks {
                         id
                     }
@@ -380,13 +387,13 @@ final class RelationBatchLoaderTest extends DBTestCase
                     'user' => [
                         'tasks' => [
                             [
-                                'id' => '1',
+                                'id' => (string) $task1->id,
                             ],
                             [
-                                'id' => '2',
+                                'id' => (string) $task2->id,
                             ],
                             [
-                                'id' => '3',
+                                'id' => (string) $task3->id,
                             ],
                         ],
                     ],
@@ -394,9 +401,9 @@ final class RelationBatchLoaderTest extends DBTestCase
             ]);
 
         $this
-            ->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+            ->graphQL(/** @lang GraphQL */ <<<GRAPHQL
             {
-                user(id: 2) {
+                user(id: {$secondUser->id}) {
                     tasks {
                         id
                     }
@@ -408,13 +415,13 @@ final class RelationBatchLoaderTest extends DBTestCase
                     'user' => [
                         'tasks' => [
                             [
-                                'id' => '4',
+                                'id' => (string) $task4->id,
                             ],
                             [
-                                'id' => '5',
+                                'id' => (string) $task5->id,
                             ],
                             [
-                                'id' => '6',
+                                'id' => (string) $task6->id,
                             ],
                         ],
                     ],

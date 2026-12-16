@@ -38,15 +38,15 @@ final class UpdateManyDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateCompanies(inputs: [
                 {
-                    id: 1
+                    id: {$company1->id}
                     name: "foo2"
                 }
                 {
-                    id: 2
+                    id: {$company2->id}
                     name: "unchanged"
                 }
             ]) {
@@ -58,11 +58,11 @@ final class UpdateManyDirectiveTest extends DBTestCase
             'data' => [
                 'updateCompanies' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $company1->id,
                         'name' => 'foo2',
                     ],
                     [
-                        'id' => '2',
+                        'id' => (string) $company2->id,
                         'name' => 'unchanged',
                     ],
                 ],
@@ -179,15 +179,15 @@ final class UpdateManyDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateCompanies(inputs: [
                 {
-                    id: 1
+                    id: {$company1->id}
                     name: "foo2"
                 }
                 {
-                    id: 1
+                    id: {$company1->id}
                     name: "foo3"
                 }
             ]) {
@@ -199,11 +199,11 @@ final class UpdateManyDirectiveTest extends DBTestCase
             'data' => [
                 'updateCompanies' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $company1->id,
                         'name' => 'foo2',
                     ],
                     [
-                        'id' => '1',
+                        'id' => (string) $company1->id,
                         'name' => 'foo3',
                     ],
                 ],

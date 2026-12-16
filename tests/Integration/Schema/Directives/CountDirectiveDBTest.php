@@ -415,15 +415,15 @@ final class CountDirectiveDBTest extends DBTestCase
                 taskCount
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL)->assertSimilarJson([
             'data' => [
                 'user' => [
                     'tasks' => [
                         [
-                            'id' => $task1->id,
+                            'id' => (string) $task1->id,
                         ],
                         [
-                            'id' => $task2->id,
+                            'id' => (string) $task2->id,
                         ],
                     ],
                     'taskCount' => 2,

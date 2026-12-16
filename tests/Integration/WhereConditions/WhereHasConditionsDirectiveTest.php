@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\WhereConditions;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Support\Facades\DB;
 use Nuwave\Lighthouse\WhereConditions\WhereConditionsServiceProvider;
@@ -97,7 +98,8 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
         $userWithoutCompany->company()->dissociate();
         $userWithoutCompany->save();
 
-        factory(User::class)->create();
+        $userWithCompany = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $userWithCompany);
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -111,7 +113,7 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $userWithCompany->id,
                     ],
                 ],
             ],
@@ -120,7 +122,8 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
 
     public function testIgnoreNullCondition(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -134,7 +137,7 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $user->id,
                     ],
                 ],
             ],
@@ -143,14 +146,15 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
 
     public function testWithoutRelationName(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             withoutRelation(
                 hasCompany: {
                     column: "id"
-                    value: 1
+                    value: {$user->company_id}
                 }
             ) {
                 id
@@ -160,7 +164,7 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'withoutRelation' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $user->id,
                     ],
                 ],
             ],
@@ -169,20 +173,25 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
 
     public function testOperatorOr(): void
     {
-        factory(User::class, 5)->create();
+        $users = factory(User::class, 5)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
+        $firstUser = $users->get(0);
+        $this->assertInstanceOf(User::class, $firstUser);
+        $thirdUser = $users->get(2);
+        $this->assertInstanceOf(User::class, $thirdUser);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 hasCompany: {
                     OR: [
                         {
                             column: "id"
-                            value: 1
+                            value: {$firstUser->company_id}
                         }
                         {
                             column: "id"
-                            value: 3
+                            value: {$thirdUser->company_id}
                         }
                     ]
                 }
@@ -194,10 +203,10 @@ final class WhereHasConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $firstUser->id,
                     ],
                     [
-                        'id' => '3',
+                        'id' => (string) $thirdUser->id,
                     ],
                 ],
             ],

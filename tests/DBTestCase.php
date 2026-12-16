@@ -3,40 +3,38 @@
 namespace Tests;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mattiasgeniar\PhpunitQueryCountAssertions\AssertsQueryCounts;
 
 abstract class DBTestCase extends TestCase
 {
     use AssertsQueryCounts;
+    use RefreshDatabase;
 
     public const DEFAULT_CONNECTION = 'mysql';
 
     public const ALTERNATE_CONNECTION = 'alternate';
 
-    /** Indicates if migrations ran. */
-    protected static bool $migrated = false;
+    /** @var array<int, string> */
+    protected array $connectionsToTransact = [
+        self::DEFAULT_CONNECTION,
+        self::ALTERNATE_CONNECTION,
+    ];
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        if (! static::$migrated) {
-            $this->artisan('migrate:fresh', [
-                '--path' => __DIR__ . '/database/migrations',
-                '--realpath' => true,
-            ]);
-
-            static::$migrated = true;
-        }
-
-        // Ensure we start from a clean slate each time
-        // We cannot use transactions, as they do not reset autoincrement
-        foreach ($this->tableNames() as $tableName) {
-            DB::table($tableName)->truncate();
-        }
-
         $this->withFactories(__DIR__ . '/database/factories');
+    }
+
+    /** @return array<string, mixed> */
+    protected function migrateFreshUsing(): array
+    {
+        return [
+            '--path' => __DIR__ . '/database/migrations',
+            '--realpath' => true,
+        ];
     }
 
     protected function getEnvironmentSetUp($app): void
@@ -52,18 +50,6 @@ abstract class DBTestCase extends TestCase
     protected static function withoutIdentifierQuotes(string $sql): string
     {
         return str_replace(['`', '"'], '', $sql);
-    }
-
-    /** @return array<string> */
-    protected function tableNames(): array
-    {
-        return array_column(
-            match (DB::getDriverName()) {
-                'pgsql' => DB::select('SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema()'),
-                default => DB::select('SELECT table_name AS name FROM information_schema.tables WHERE table_schema = database()'),
-            },
-            'name',
-        );
     }
 
     /** @return array<string, mixed> */

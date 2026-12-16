@@ -2,6 +2,7 @@
 
 namespace Tests\Integration\Execution;
 
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\User;
@@ -150,7 +151,8 @@ final class ArgBuilderDirectiveTest extends DBTestCase
 
     public function testAttachTwoWhereFilterWithTheSameKeyToQuery(): void
     {
-        factory(User::class, 5)->create();
+        $users = factory(User::class, 5)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
         type User {
@@ -165,11 +167,11 @@ final class ArgBuilderDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
-                start: 1
-                end: 5
+                start: {$users[0]->getKey()}
+                end: {$users[4]->getKey()}
             ) {
                 id
             }

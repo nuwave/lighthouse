@@ -80,10 +80,10 @@ final class UpdateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateCompany(input: {
-                id: 1
+                id: {$company->id}
                 name: "bar"
             }) {
                 id
@@ -93,7 +93,7 @@ final class UpdateDirectiveTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 'updateCompany' => [
-                    'id' => '1',
+                    'id' => (string) $company->id,
                     'name' => 'bar',
                 ],
             ],
@@ -187,10 +187,10 @@ final class UpdateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateCategory(
-                id: 1
+                id: {$category->category_id}
                 name: "bar"
             ) {
                 id
@@ -200,7 +200,7 @@ final class UpdateDirectiveTest extends DBTestCase
         GRAPHQL)->assertJson([
             'data' => [
                 'updateCategory' => [
-                    'id' => '1',
+                    'id' => (string) $category->category_id,
                     'name' => 'bar',
                 ],
             ],
@@ -309,10 +309,10 @@ final class UpdateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateUser(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 updateTask: {
                     id: 3
@@ -383,10 +383,10 @@ final class UpdateDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateUser(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 updateTask: [
                     {

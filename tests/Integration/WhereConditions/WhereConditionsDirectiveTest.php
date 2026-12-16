@@ -5,6 +5,7 @@ namespace Tests\Integration\WhereConditions;
 use Carbon\Carbon;
 use GraphQL\Type\TypeKind;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Nuwave\Lighthouse\WhereConditions\SQLOperator;
 use Nuwave\Lighthouse\WhereConditions\WhereConditionsHandler;
 use Nuwave\Lighthouse\WhereConditions\WhereConditionsServiceProvider;
@@ -174,14 +175,15 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testDefaultsToWhereEqual(): void
     {
-        factory(User::class, 2)->create();
+        $users = factory(User::class, 2)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     column: "id"
-                    value: 1
+                    value: {$users[0]->getKey()}
                 }
             ) {
                 id
@@ -192,15 +194,16 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testOverwritesTheOperator(): void
     {
-        factory(User::class, 3)->create();
+        $users = factory(User::class, 3)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     column: "id"
                     operator: GT
-                    value: 1
+                    value: {$users[0]->getKey()}
                 }
             ) {
                 id
@@ -246,15 +249,16 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testOperatorIn(): void
     {
-        factory(User::class, 5)->create();
+        $users = factory(User::class, 5)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     column: "id",
                     operator: IN
-                    value: [2, 5]
+                    value: [{$users[1]->getKey()}, {$users[4]->getKey()}]
                 }
             ) {
                 id
@@ -264,10 +268,10 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $users[1]->getKey(),
                     ],
                     [
-                        'id' => '5',
+                        'id' => (string) $users[4]->getKey(),
                     ],
                 ],
             ],
@@ -335,7 +339,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'posts' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $postWithBody->id,
                     ],
                 ],
             ],
@@ -344,15 +348,16 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testOperatorNotBetween(): void
     {
-        factory(User::class, 5)->create();
+        $users = factory(User::class, 5)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     column: "id",
                     operator: NOT_BETWEEN
-                    value: [2, 4]
+                    value: [{$users[1]->getKey()}, {$users[3]->getKey()}]
                 }
             ) {
                 id
@@ -362,10 +367,10 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $users[0]->getKey(),
                     ],
                     [
-                        'id' => '5',
+                        'id' => (string) $users[4]->getKey(),
                     ],
                 ],
             ],
@@ -399,7 +404,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $userWithTheme->id,
                     ],
                 ],
             ],
@@ -433,7 +438,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $userWithoutTheme->id,
                     ],
                 ],
             ],
@@ -468,7 +473,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $userWithEnglishAndFrench->id,
                     ],
                 ],
             ],
@@ -503,7 +508,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $userWithOnlyEnglish->id,
                     ],
                 ],
             ],
@@ -538,7 +543,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $userWithOnlyEnglish->id,
                     ],
                 ],
             ],
@@ -573,7 +578,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $userWithEnglishAndFrench->id,
                     ],
                 ],
             ],
@@ -608,7 +613,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $userWithOnlyEnglish->id,
                     ],
                 ],
             ],
@@ -643,7 +648,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $userWithEnglishAndFrench->id,
                     ],
                 ],
             ],
@@ -678,7 +683,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $userWithOnlyEnglish->id,
                     ],
                 ],
             ],
@@ -713,7 +718,7 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $userWithEnglishAndFrench->id,
                     ],
                 ],
             ],
@@ -722,9 +727,10 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testAddsNestedAnd(): void
     {
-        factory(User::class, 3)->create();
+        $users = factory(User::class, 3)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
@@ -732,12 +738,12 @@ final class WhereConditionsDirectiveTest extends DBTestCase
                         {
                             column: "id"
                             operator: GT
-                            value: 1
+                            value: {$users[0]->getKey()}
                         }
                         {
                             column: "id"
                             operator: LT
-                            value: 3
+                            value: {$users[2]->getKey()}
                         }
                     ]
                 }
@@ -750,26 +756,27 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testAddsNestedOr(): void
     {
-        factory(User::class, 5)->create();
+        $users = factory(User::class, 5)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     OR: [
                         {
                             column: "id"
-                            value: 1
+                            value: {$users[0]->getKey()}
                         }
                         {
                             column: "id"
-                            value: 3
+                            value: {$users[2]->getKey()}
                         }
                         {
                             OR: [
                                 {
                                     column: "id"
-                                    value: 5
+                                    value: {$users[4]->getKey()}
                                 }
                             ]
 
@@ -784,13 +791,13 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '1',
+                        'id' => (string) $users[0]->getKey(),
                     ],
                     [
-                        'id' => '3',
+                        'id' => (string) $users[2]->getKey(),
                     ],
                     [
-                        'id' => '5',
+                        'id' => (string) $users[4]->getKey(),
                     ],
                 ],
             ],
@@ -799,9 +806,10 @@ final class WhereConditionsDirectiveTest extends DBTestCase
 
     public function testAddsNestedAndOr(): void
     {
-        factory(User::class, 5)->create();
+        $users = factory(User::class, 5)->create();
+        $this->assertInstanceOf(EloquentCollection::class, $users);
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
@@ -809,17 +817,17 @@ final class WhereConditionsDirectiveTest extends DBTestCase
                         {
                             column: "id"
                             operator: GT
-                            value: 1
+                            value: {$users[0]->getKey()}
                         }
                         {
                             OR: [
                                 {
                                     column: "id"
-                                    value: 2
+                                    value: {$users[1]->getKey()}
                                 }
                                 {
                                     column: "id"
-                                    value: 3
+                                    value: {$users[2]->getKey()}
                                 }
                             ]
 
@@ -834,10 +842,10 @@ final class WhereConditionsDirectiveTest extends DBTestCase
             'data' => [
                 'users' => [
                     [
-                        'id' => '2',
+                        'id' => (string) $users[1]->getKey(),
                     ],
                     [
-                        'id' => '3',
+                        'id' => (string) $users[2]->getKey(),
                     ],
                 ],
             ],
@@ -915,17 +923,17 @@ final class WhereConditionsDirectiveTest extends DBTestCase
         $commentFive->comment = 'none';
         $commentFive->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     column: "id"
                     operator: LT
-                    value: 8
+                    value: {$eighthUser->id}
                     AND: [{
                         column: "id"
                         operator: GT
-                        value: 2
+                        value: {$secondUser->id}
                         HAS: {
                             relation: "posts.comments"
                             operator: GT
@@ -1215,13 +1223,13 @@ final class WhereConditionsDirectiveTest extends DBTestCase
         $commentTwo->comment = 'none';
         $commentTwo->save();
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         {
             users(
                 where: {
                     column: "id"
                     operator: LT
-                    value: 6
+                    value: {$sixthUser->id}
                     AND: [{
                         HAS: {
                             relation: "posts.comments"

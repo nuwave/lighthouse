@@ -98,7 +98,8 @@ final class UpsertDirectiveTest extends DBTestCase
 
     public function testNestedInsertOnInputList(): void
     {
-        factory(User::class)->create();
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
 
         $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
         type Mutation {
@@ -127,10 +128,10 @@ final class UpsertDirectiveTest extends DBTestCase
         }
         GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $this->graphQL(/** @lang GraphQL */ <<<GRAPHQL
         mutation {
             updateUser(input: {
-                id: 1
+                id: {$user->id}
                 name: "foo"
                 tasks: [
                     {
@@ -147,7 +148,7 @@ final class UpsertDirectiveTest extends DBTestCase
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL)->assertSimilarJson([
             'data' => [
                 'updateUser' => [
                     'name' => 'foo',
@@ -187,7 +188,7 @@ final class UpsertDirectiveTest extends DBTestCase
         }
 GRAPHQL;
 
-        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        $response = $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         mutation {
             upsertUser(input: {
                 name: "foo"
@@ -198,10 +199,14 @@ GRAPHQL;
                 }
             }
         }
-        GRAPHQL)->assertJson([
+        GRAPHQL);
+
+        $user = User::query()->sole();
+
+        $response->assertJson([
             'data' => [
                 'upsertUser' => [
-                    'id' => 1,
+                    'id' => $user->id,
                     'name' => 'foo',
                 ],
             ],
