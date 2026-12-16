@@ -56,4 +56,82 @@ final class HasManyThroughDirectiveTest extends DBTestCase
         }
         GRAPHQL)->assertJsonCount(2, 'data.task.postComments');
     }
+
+    public function testQueryPaginatedHasManyThroughAllowUnlimitedWithMultipleParents(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Comment {
+            id: ID!
+        }
+
+        type Task {
+            id: ID!
+            postComments: [Comment!]! @hasManyThrough(type: PAGINATOR, allowUnlimited: true)
+        }
+
+        type Query {
+            tasks(ids: [ID!]! @in(key: "id")): [Task!]! @all
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        $taskIDs = [];
+        $expectedTasks = [];
+        foreach ([true, true, false] as $hasComment) {
+            $task = factory(Task::class)->create();
+            $this->assertInstanceOf(Task::class, $task);
+
+            $post = factory(Post::class)->make();
+            $this->assertInstanceOf(Post::class, $post);
+            $post->user()->associate($user);
+            $post->task()->associate($task);
+            $post->save();
+
+            $expectedComments = [];
+            if ($hasComment) {
+                $comment = factory(Comment::class)->make();
+                $this->assertInstanceOf(Comment::class, $comment);
+                $comment->user()->associate($user);
+                $comment->post()->associate($post);
+                $comment->save();
+
+                $expectedComments[] = ['id' => (string) $comment->id];
+            }
+
+            $taskIDs[] = $task->id;
+            $expectedTasks[] = [
+                'id' => (string) $task->id,
+                'postComments' => [
+                    'paginatorInfo' => [
+                        'total' => count($expectedComments),
+                    ],
+                    'data' => $expectedComments,
+                ],
+            ];
+        }
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        query ($ids: [ID!]!) {
+            tasks(ids: $ids) {
+                id
+                postComments(first: null) {
+                    paginatorInfo {
+                        total
+                    }
+                    data {
+                        id
+                    }
+                }
+            }
+        }
+        GRAPHQL, [
+            'ids' => $taskIDs,
+        ])->assertExactJson([
+            'data' => [
+                'tasks' => $expectedTasks,
+            ],
+        ]);
+    }
 }

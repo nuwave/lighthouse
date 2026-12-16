@@ -239,7 +239,7 @@ return [
     'pagination' => [
         /*
          * Allow clients to query paginated lists without specifying the amount of items.
-         * Setting this to `null` means clients have to explicitly ask for the count.
+         * Setting this to `null` means clients have to explicitly ask for the count, unless unlimited results are allowed.
          */
         'default_count' => null,
 
@@ -248,6 +248,13 @@ return [
          * Setting this to `null` means the count is unrestricted.
          */
         'max_count' => null,
+
+        /*
+         * Allow clients to fetch all items of paginated lists at once by passing `first: null`.
+         * Requires `max_count` to be `null`, unless fields overrule it with `maxCount: null`.
+         * Fields that set their own `maxCount` must opt out with `allowUnlimited: false`.
+         */
+        'allow_unlimited' => false,
     ],
 
     /*
