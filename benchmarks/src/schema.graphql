@@ -1,0 +1,175 @@
+scalar DateTime @scalar(class: "Nuwave\\Lighthouse\\Schema\\Types\\Scalars\\DateTime")
+
+type Query {
+  me: User @auth
+  user(id: ID! @whereKey): User @find
+  users(
+    name: String @where(operator: "like")
+    orderBy: _ @orderBy(columns: ["id", "name", "created_at"])
+  ): [User!]! @paginate(defaultCount: 10, maxCount: 100)
+  posts(
+    title: String @eq
+    trashed: Trashed @trashed
+  ): [Post!]! @paginate(type: CONNECTION) @softDeletes
+  tasks(name: String @eq): [Task!]! @all
+  tags: [Tag!]! @all
+  teams: [Team!]! @all
+  companies: [Company!]! @all
+  postCount: Int! @count(model: "Post")
+}
+
+type Mutation {
+  createUser(input: CreateUserInput! @spread): User! @create
+  updateUser(input: UpdateUserInput! @spread): User! @update
+  deleteUser(id: ID! @whereKey): User @delete
+  createPost(input: CreatePostInput! @spread): Post! @create
+  updatePost(input: UpdatePostInput! @spread): Post! @update
+  upsertTask(input: UpsertTaskInput! @spread): Task! @upsert
+  deletePost(id: ID! @whereKey): Post @delete
+  restorePost(id: ID! @whereKey): Post @restore
+}
+
+type User {
+  id: ID!
+  name: String
+  email: String @can(ability: "view")
+  createdAt: DateTime! @rename(attribute: "created_at")
+  updatedAt: DateTime! @rename(attribute: "updated_at")
+  company: Company @belongsTo
+  team: Team @belongsTo
+  posts: [Post!]! @hasMany
+  postsPaginated: [Post!]! @hasMany(type: PAGINATOR, relation: "posts")
+  postsCount: Int! @count(relation: "posts")
+  tasks: [Task!]! @hasMany
+  roles: [Role!]! @belongsToMany
+}
+
+type Post {
+  id: ID!
+  title: String!
+  body: String
+  createdAt: DateTime! @rename(attribute: "created_at")
+  deletedAt: DateTime @rename(attribute: "deleted_at")
+  user: User @belongsTo
+  task: Task! @belongsTo
+  parent: Post @belongsTo
+  children: [Post!]! @hasMany
+  comments(orderBy: _ @orderBy(columns: ["id"])): [Comment!]! @hasMany
+  commentsCount: Int! @count(relation: "comments")
+  tags: [Tag!]! @morphToMany
+  images: [Image!]! @morphMany
+}
+
+type Comment {
+  id: ID!
+  comment: String!
+  user: User! @belongsTo
+  post: Post! @belongsTo
+}
+
+type Task {
+  id: ID!
+  name: String!
+  user: User @belongsTo
+  post: Post @hasOne
+  tags: [Tag!]! @morphToMany
+  images: [Image!]! @morphMany
+}
+
+type Tag {
+  id: ID!
+  name: String!
+  posts: [Post!]! @morphToMany
+  tasks: [Task!]! @morphToMany
+}
+
+type Image {
+  id: ID!
+  url: String
+}
+
+type Team {
+  id: ID!
+  name: String!
+  users: [User!]! @hasMany(type: SIMPLE)
+}
+
+type Company {
+  id: ID!
+  name: String!
+  users: [User!]! @hasMany
+}
+
+type Role {
+  id: ID!
+  name: String!
+  users: [User!]! @belongsToMany
+}
+
+input CreateUserInput {
+  name: String! @rules(apply: ["min:3", "max:255"])
+  email: String! @rules(apply: ["email"])
+  password: String! @rules(apply: ["min:8"]) @hash
+  team: CreateTeamBelongsTo
+  posts: CreatePostHasMany
+}
+
+input UpdateUserInput {
+  id: ID!
+  name: String @rules(apply: ["min:3", "max:255"])
+  email: String @rules(apply: ["email"])
+}
+
+input CreatePostInput {
+  title: String! @rules(apply: ["min:3", "max:255"])
+  body: String @trim
+  user: CreateUserBelongsTo
+  task: CreateTaskBelongsTo!
+  comments: CreateCommentHasMany
+}
+
+input UpdatePostInput {
+  id: ID!
+  title: String @rules(apply: ["min:3", "max:255"])
+  body: String @trim
+}
+
+input UpsertTaskInput {
+  id: ID
+  name: String! @rules(apply: ["min:3"])
+}
+
+input CreateTeamBelongsTo {
+  connect: ID
+  create: CreateTeamInput
+}
+
+input CreateTeamInput {
+  name: String!
+}
+
+input CreateUserBelongsTo {
+  connect: ID!
+}
+
+input CreateTaskBelongsTo {
+  connect: ID
+  create: CreateTaskInput
+}
+
+input CreateTaskInput {
+  name: String! @rules(apply: ["min:3"])
+}
+
+input CreatePostHasMany {
+  create: [CreatePostInput!]
+}
+
+input CreateCommentHasMany {
+  create: [CreateCommentInput!]!
+}
+
+input CreateCommentInput {
+  comment: String! @rules(apply: ["min:1", "max:1000"])
+  user: CreateUserBelongsTo!
+}
