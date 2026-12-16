@@ -4,6 +4,7 @@ namespace Tests\Integration\Schema\Values;
 
 use GraphQL\Language\Parser;
 use GraphQL\Type\Definition\ResolveInfo;
+use Nuwave\Lighthouse\Exceptions\AuthenticationException;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSet;
 use Nuwave\Lighthouse\Execution\Arguments\ArgumentSetFactory;
 use Nuwave\Lighthouse\GraphQL;
@@ -174,5 +175,56 @@ final class FieldValueTest extends TestCase
             ['data' => ['comments' => 5]],
             $graphQL->executeParsedQuery($query, $context, ['first' => 5]),
         );
+    }
+
+    public function testTransformsArgsBeforeCustomFieldMiddleware(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(id: ID! @trim): Foo @customFieldMiddleware
+        }
+
+        type Foo {
+            id: String!
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo(id: "   foo   ") {
+                id
+            }
+        }
+        GRAPHQL)->assertExactJson([
+            'data' => [
+                'foo' => [
+                    'id' => 'foo',
+                ],
+            ],
+        ]);
+    }
+
+    public function testFieldMiddlewareResolveInDefinitionOrder(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            user: User!
+                @guard
+                @can(ability: "adminOnly")
+                @mock
+        }
+
+        type User {
+            name: String
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            user {
+                name
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(AuthenticationException::MESSAGE);
     }
 }
