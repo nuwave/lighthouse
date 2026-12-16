@@ -6,6 +6,7 @@ This file provides guidance to coding agents when working with code in this repo
 
 Lighthouse is a GraphQL framework for Laravel that uses a schema-first approach with directives.
 It integrates `webonyx/graphql-php` with Laravel's ecosystem.
+Read [the glossary before naming a concept in code, docs or a PR](GLOSSARY.md).
 
 ## Development Commands
 
