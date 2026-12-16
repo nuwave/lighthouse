@@ -369,13 +369,10 @@ final class BelongsToTest extends DBTestCase
                             $user = $task->user();
                             Container::getInstance()
                                 ->make(PendingConnects::class)
-                                ->connect(
+                                ->connectBelongsTo(
                                     relation: $user,
-                                    related: $user->getRelated(),
-                                    qualifiedKey: $user->getQualifiedOwnerKeyName(),
                                     id: 2,
                                 );
-                            $user->associate(2);
                             $task->save();
 
                             throw new \RuntimeException('Nested mutation failed.');
@@ -409,13 +406,10 @@ final class BelongsToTest extends DBTestCase
                             $user = $task->user();
                             Container::getInstance()
                                 ->make(PendingConnects::class)
-                                ->connect(
+                                ->connectBelongsTo(
                                     relation: $user,
-                                    related: $user->getRelated(),
-                                    qualifiedKey: $user->getQualifiedOwnerKeyName(),
                                     id: 2,
                                 );
-                            $user->associate(2);
                             $task->save();
 
                             throw new \RuntimeException('Nested mutation failed.');
@@ -443,13 +437,10 @@ final class BelongsToTest extends DBTestCase
                 $user = $task->user();
                 Container::getInstance()
                     ->make(PendingConnects::class)
-                    ->connect(
+                    ->connectBelongsTo(
                         relation: $user,
-                        related: $user->getRelated(),
-                        qualifiedKey: $user->getQualifiedOwnerKeyName(),
                         id: 2,
                     );
-                $user->associate(2);
                 $task->save();
 
                 try {

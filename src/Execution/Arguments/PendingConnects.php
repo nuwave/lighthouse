@@ -3,13 +3,12 @@
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use Illuminate\Database\ConnectionInterface;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
- * Defers the existence check of nested `connect` operations until the end of the mutation.
+ * Checks nested connects on `BelongsTo` and `MorphTo`, deferring each pending connect until the transactional mutation that covers it finishes.
  */
 class PendingConnects
 {
@@ -22,7 +21,7 @@ class PendingConnects
     protected array $relations = [];
 
     /**
-     * Run the mutation and check all connects it deferred, joining a scope that is already open.
+     * Run the mutation and check its pending connects, joining a transactional mutation that is already running.
      *
      * @template TResult
      *
@@ -59,26 +58,52 @@ class PendingConnects
         }
     }
 
+    /** @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation */
+    public function connectBelongsTo(BelongsTo $relation, mixed $id): void
+    {
+        $this->checkOrDefer(
+            relation: $relation,
+            target: ConnectTarget::ofBelongsTo($relation),
+            id: $id,
+        );
+        $relation->associate($id);
+    }
+
+    /** @param  \Illuminate\Database\Eloquent\Relations\MorphTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation */
+    public function connectMorphTo(MorphTo $relation, mixed $morphType, mixed $id): void
+    {
+        $target = ConnectTarget::ofMorphTo(
+            relation: $relation,
+            morphType: $morphType,
+        );
+        $this->checkOrDefer(
+            relation: $relation,
+            target: $target,
+            id: $id,
+        );
+
+        $related = $target->related;
+        $related->setAttribute($related->getKeyName(), $id);
+
+        $relation->associate($related);
+    }
+
     /**
-     * Check the connect at the end of the scope, or right away when no scope covers both models or the child has a composite key.
+     * Check the connect when the covering transactional mutation finishes, or right away when none covers both models or the child has a composite key.
      *
      * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
      */
-    public function connect(BelongsTo $relation, Model $related, string $qualifiedKey, mixed $id): void
+    protected function checkOrDefer(BelongsTo $relation, ConnectTarget $target, mixed $id): void
     {
         $child = $relation->getChild();
         if (
             $this->connection === null
-            || $this->connection !== $related->getConnection()
+            || ! $target->isOn($this->connection)
             || $this->connection !== $child->getConnection()
             // @phpstan-ignore function.alreadyNarrowedType (composite keys are arrays despite the PHPDoc)
             || ! is_string($child->getKeyName())
         ) {
-            NestedBelongsTo::assertConnectable(
-                related: $related,
-                qualifiedKey: $qualifiedKey,
-                id: $id,
-            );
+            $target->assertExists($id);
 
             return;
         }
@@ -109,13 +134,9 @@ class PendingConnects
     {
         $children = $this->pendingChildren();
         $targets = $this->targets($children);
-        foreach ($targets as ['related' => $related, 'qualifiedKey' => $qualifiedKey, 'ids' => $ids]) {
+        foreach ($targets as ['target' => $target, 'ids' => $ids]) {
             foreach (array_chunk(array_unique($ids), static::MAX_BOUND_KEYS) as $idsChunk) {
-                $this->assertExist(
-                    related: $related,
-                    qualifiedKey: $qualifiedKey,
-                    ids: $idsChunk,
-                );
+                $target->assertAllExist($idsChunk);
             }
         }
     }
@@ -153,26 +174,31 @@ class PendingConnects
     {
         $target = $relation instanceof MorphTo
             ? $relation->getMorphType()
-            : $relation->getRelated()::class . "|{$relation->getQualifiedOwnerKeyName()}";
+            : ConnectTarget::ofBelongsTo($relation)->group();
 
         return $relation->getChild()::class . "|{$relation->getQualifiedForeignKeyName()}|{$target}";
     }
 
     /**
-     * @param  array<string, array{relation: \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>, childKeys: array<int, mixed>}>  $children
+     * @param  array<string, array{
+     *     relation: \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>,
+     *     childKeys: array<int, mixed>,
+     * }>  $children
      *
-     * @return array<string, array{related: \Illuminate\Database\Eloquent\Model, qualifiedKey: string, ids: array<int, mixed>}>
+     * @return array<string, array{
+     *     target: \Nuwave\Lighthouse\Execution\Arguments\ConnectTarget,
+     *     ids: array<int, mixed>,
+     * }>
      */
     protected function targets(array $children): array
     {
         $targets = [];
         foreach ($children as ['relation' => $relation, 'childKeys' => $childKeys]) {
             foreach (array_chunk($childKeys, static::MAX_BOUND_KEYS) as $childKeysChunk) {
-                foreach ($this->storedTargets($relation, $childKeysChunk) as [$related, $qualifiedKey, $id]) {
-                    $group = $related::class . "|{$qualifiedKey}";
+                foreach ($this->storedTargets($relation, $childKeysChunk) as [$target, $id]) {
+                    $group = $target->group();
                     $targets[$group] ??= [
-                        'related' => $related,
-                        'qualifiedKey' => $qualifiedKey,
+                        'target' => $target,
                         'ids' => [],
                     ];
                     $targets[$group]['ids'][] = $id;
@@ -187,7 +213,7 @@ class PendingConnects
      * @param  \Illuminate\Database\Eloquent\Relations\BelongsTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model>  $relation
      * @param  array<int, mixed>  $childKeys
      *
-     * @return iterable<array{\Illuminate\Database\Eloquent\Model, string, mixed}>
+     * @return iterable<array{\Nuwave\Lighthouse\Execution\Arguments\ConnectTarget, mixed}>
      */
     protected function storedTargets(BelongsTo $relation, array $childKeys): iterable
     {
@@ -195,22 +221,29 @@ class PendingConnects
         $storedChildren = $this->storedChildren($relation, $childKeys);
 
         if (! $relation instanceof MorphTo) {
+            $target = ConnectTarget::ofBelongsTo($relation);
             foreach ($storedChildren->pluck($foreignKey) as $id) {
-                yield [$relation->getRelated(), $relation->getQualifiedOwnerKeyName(), $id];
+                yield [$target, $id];
             }
 
             return;
         }
 
+        $connection = $this->connection;
+        assert($connection !== null, 'stored targets are only read within a transactional mutation');
+
         $morphType = $relation->getMorphType();
         foreach ($storedChildren->get([$foreignKey, $morphType]) as $storedChild) {
-            $related = NestedMorphTo::morphTarget($relation->getChild(), (string) $storedChild->{$morphType});
+            $target = ConnectTarget::ofMorphTo(
+                relation: $relation,
+                morphType: $storedChild->{$morphType},
+            );
             // Checked when connected, the rollback cannot undo writes on another connection.
-            if ($related->getConnection() !== $this->connection) {
+            if (! $target->isOn($connection)) {
                 continue;
             }
 
-            yield [$related, $related->getQualifiedKeyName(), $storedChild->{$foreignKey}];
+            yield [$target, $storedChild->{$foreignKey}];
         }
     }
 
@@ -228,29 +261,5 @@ class PendingConnects
             ->whereKey($childKeys)
             ->whereNotNull($relation->getQualifiedForeignKeyName())
             ->toBase();
-    }
-
-    /** @param  array<int, mixed>  $ids */
-    protected function assertExist(Model $related, string $qualifiedKey, array $ids): void
-    {
-        $existingIDs = $related->newQuery()
-            ->useWritePdo()
-            ->whereIn($qualifiedKey, $ids)
-            ->toBase()
-            ->select($qualifiedKey)
-            ->pluck($qualifiedKey)
-            ->map(static fn (mixed $id): string => (string) $id)
-            ->all();
-
-        foreach ($ids as $id) {
-            // The database may consider keys equal that differ in PHP, e.g. by letter case.
-            if (! in_array((string) $id, $existingIDs, true)) {
-                NestedBelongsTo::assertConnectable(
-                    related: $related,
-                    qualifiedKey: $qualifiedKey,
-                    id: $id,
-                );
-            }
-        }
     }
 }

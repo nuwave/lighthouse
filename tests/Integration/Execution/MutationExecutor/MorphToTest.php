@@ -184,26 +184,20 @@ final class MorphToTest extends DBTestCase
 
                 /** @var \Illuminate\Database\Eloquent\Relations\MorphTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $movingAwayImageable */
                 $movingAwayImageable = $movingAway->imageable();
-                $pendingConnects->connect(
+                $pendingConnects->connectMorphTo(
                     relation: $movingAwayImageable,
-                    related: $task,
-                    qualifiedKey: $task->getQualifiedKeyName(),
+                    morphType: $task->getMorphClass(),
                     id: $task->id,
                 );
-                $movingAwayImageable->associate($task);
                 $movingAway->save();
 
                 /** @var \Illuminate\Database\Eloquent\Relations\MorphTo<\Illuminate\Database\Eloquent\Model, \Illuminate\Database\Eloquent\Model> $connectingMissingImageable */
                 $connectingMissingImageable = $connectingMissing->imageable();
-                $missingTask = new Task();
-                $pendingConnects->connect(
+                $pendingConnects->connectMorphTo(
                     relation: $connectingMissingImageable,
-                    related: $missingTask,
-                    qualifiedKey: $missingTask->getQualifiedKeyName(),
+                    morphType: $task->getMorphClass(),
                     id: 999,
                 );
-                $missingTask->id = 999;
-                $connectingMissingImageable->associate($missingTask);
                 $connectingMissing->save();
             },
             connectionName: null,
