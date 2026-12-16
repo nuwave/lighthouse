@@ -28,6 +28,8 @@ class ASTCache
      */
     protected static array $loadedCacheFiles = [];
 
+    protected static ?bool $opcacheEnabled = null;
+
     protected bool $enable;
 
     protected string $path;
@@ -121,6 +123,12 @@ class ASTCache
     }
 
     protected function opcacheEnabled(): bool
+    {
+        return static::$opcacheEnabled
+            ??= $this->computeOpcacheEnabled();
+    }
+
+    protected function computeOpcacheEnabled(): bool
     {
         if (! extension_loaded('Zend OPcache')) {
             return false;
