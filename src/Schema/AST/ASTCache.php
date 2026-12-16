@@ -122,10 +122,12 @@ class ASTCache
 
     protected function opcacheEnabled(): bool
     {
-        $enableSetting = PHP_SAPI === 'cli' ? 'opcache.enable_cli' : 'opcache.enable';
+        $enabledForSAPI = PHP_SAPI !== 'cli'
+            || filter_var(ini_get('opcache.enable_cli'), FILTER_VALIDATE_BOOLEAN);
 
         return extension_loaded('Zend OPcache')
-            && filter_var(ini_get($enableSetting), FILTER_VALIDATE_BOOLEAN);
+            && filter_var(ini_get('opcache.enable'), FILTER_VALIDATE_BOOLEAN)
+            && $enabledForSAPI;
     }
 
     /** Identifies a version of the cache file without reading it, null if it does not exist. */
