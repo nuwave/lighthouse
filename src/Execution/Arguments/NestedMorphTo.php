@@ -2,6 +2,8 @@
 
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
+use GraphQL\Error\Error;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -25,9 +27,10 @@ class NestedMorphTo implements ArgResolver
             $connectArgs = $args->arguments['connect']->value;
             $connectArgsArguments = $connectArgs->arguments;
 
-            $morphToModel = $this->relation->createModelByType(
-                $this->morphTypeValue($connectArgsArguments['type']->value),
-            );
+            $morphType = $this->morphTypeValue($connectArgsArguments['type']->value);
+            $this->assertMorphTypeIsModel($morphType);
+
+            $morphToModel = $this->relation->createModelByType($morphType);
             $id = $connectArgsArguments['id']->value;
             NestedBelongsTo::assertConnectable(
                 $morphToModel,
@@ -41,6 +44,18 @@ class NestedMorphTo implements ArgResolver
         }
 
         NestedBelongsTo::disconnectOrDelete($this->relation, $args);
+    }
+
+    protected function assertMorphTypeIsModel(string $morphType): void
+    {
+        if (! is_subclass_of(Model::getActualClassNameForMorph($morphType), Model::class)) {
+            throw new Error(self::morphTypeIsNotModel($morphType));
+        }
+    }
+
+    public static function morphTypeIsNotModel(string $morphType): string
+    {
+        return "The morph type {$morphType} does not resolve to a model class.";
     }
 
     protected function morphTypeValue(mixed $morphType): string
