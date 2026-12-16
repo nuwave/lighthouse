@@ -199,7 +199,7 @@ class PendingConnects
 
         $morphType = $relation->getMorphType();
         foreach ($storedChildren->get([$foreignKey, $morphType]) as $storedChild) {
-            $related = NestedMorphTo::morphTarget($relation->getChild(), $storedChild->{$morphType});
+            $related = NestedMorphTo::morphTarget($relation->getChild(), (string) $storedChild->{$morphType});
             // Checked when connected, the rollback cannot undo writes on another connection.
             if ($related->getConnection() !== $this->connection) {
                 continue;
