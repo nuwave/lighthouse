@@ -24,6 +24,10 @@ You can find and compare releases at the [GitHub release page](https://github.co
 
 - Report subscription auth and broadcast errors through the Laravel exception handler instead of ignoring or logging them at `info` https://github.com/nuwave/lighthouse/security/advisories/GHSA-2258-wj3j-57vv
 
+### Fixed
+
+- Allow serializing a `DocumentAST` again after restoring it from an array https://github.com/nuwave/lighthouse/pull/2838
+
 ## v6.77.1
 
 ### Fixed
