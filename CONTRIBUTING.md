@@ -375,6 +375,9 @@ We benchmark performance critical code in the [benchmark suite](benchmarks) with
 Tally counts the instructions, cycles and memory of each benchmark under a CPU simulation, so the numbers do not depend on the speed of the machine.
 The expected numbers are committed in `#[Expected]` attributes, and CI fails when a benchmark gets slower.
 
+Cover each hot path with a broad workflow rather than many narrow cases, and group cases in a class by the fixture they share.
+Tally runs every `#[Before]` hook of a class before each of its cases, so the other cases are counted on top of a fixture only one case needs.
+
 Tally needs a newer PHP than this library supports, so it runs in Docker with its own Composer project in `benchmarks`.
 
 Count the benchmarks:

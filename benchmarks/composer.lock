@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "c4eb3a79ffd3c4d55b70aee9ab50373a",
+    "content-hash": "3c32fd2964cae5e2398b463897ddba45",
     "packages": [
         {
             "name": "brick/math",
@@ -2604,6 +2604,84 @@
             "published-time": "2026-11-04T13:02:27+00:00"
         },
         {
+            "name": "mattiasgeniar/phpunit-query-count-assertions",
+            "version": "1.4.0",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/mattiasgeniar/phpunit-query-count-assertions.git",
+                "reference": "96a619c197ea1999ddd3763f31f86ba1e979dafc"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/mattiasgeniar/phpunit-query-count-assertions/zipball/96a619c197ea1999ddd3763f31f86ba1e979dafc",
+                "reference": "96a619c197ea1999ddd3763f31f86ba1e979dafc",
+                "shasum": ""
+            },
+            "require": {
+                "php": "^8.2"
+            },
+            "require-dev": {
+                "doctrine/dbal": "^4.0",
+                "larastan/larastan": "^3.0",
+                "laravel/pint": "^1.18",
+                "orchestra/testbench": "^10.0|^11.0",
+                "phalcon/phalcon": "^6.0",
+                "phpunit/phpunit": "^11.0|^12.0|^13.0"
+            },
+            "suggest": {
+                "doctrine/dbal": "Required for Doctrine/Symfony driver support (^4.0)",
+                "illuminate/database": "Required for Laravel driver support (^12.0|^13.0)",
+                "psr/log": "Required for Doctrine query logging middleware"
+            },
+            "type": "library",
+            "extra": {
+                "laravel": {
+                    "aliases": [],
+                    "providers": []
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Mattiasgeniar\\PhpunitQueryCountAssertions\\": "src"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Mattias Geniar",
+                    "email": "m@ttias.be",
+                    "role": "Developer"
+                }
+            ],
+            "description": "A custom assertion for phpunit that allows you to count the amount of SQL queries used in a test. Can be used to enforce certain performance characteristics (ie: limit queries to X for a certain action).",
+            "homepage": "https://github.com/mattiasgeniar/phpunit-query-count-assertions",
+            "keywords": [
+                "doctrine",
+                "laravel",
+                "mattiasgeniar",
+                "phalcon",
+                "phpunit-query-count-assertions",
+                "queries",
+                "symfony",
+                "testing"
+            ],
+            "support": {
+                "issues": "https://github.com/mattiasgeniar/phpunit-query-count-assertions/issues",
+                "source": "https://github.com/mattiasgeniar/phpunit-query-count-assertions/tree/1.4.0"
+            },
+            "funding": [
+                {
+                    "url": "https://github.com/mattiasgeniar",
+                    "type": "github"
+                }
+            ],
+            "time": "2026-11-09T14:18:57+00:00",
+            "published-time": "2026-11-09T14:20:17+00:00"
+        },
+        {
             "name": "mockery/mockery",
             "version": "1.6.15",
             "source": {
@@ -3404,7 +3482,7 @@
                 "mll-lab/php-cs-fixer-config": "^5",
                 "mockery/mockery": "^1.5",
                 "nesbot/carbon": "^2.62.1 || ^3.8.4",
-                "orchestra/testbench": "^7.50 || ^8.32 || ^9.10 || ^10.1 || ^11",
+                "orchestra/testbench": "^7.60 || ^8.41 || ^9.20 || ^10.14 || ^11.4",
                 "phpstan/extension-installer": "^1",
                 "phpstan/phpstan": "^1.12.18 || ^2",
                 "phpstan/phpstan-mockery": "^1.1.3 || ^2",
