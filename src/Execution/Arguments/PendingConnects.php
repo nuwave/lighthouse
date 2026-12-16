@@ -49,7 +49,6 @@ class PendingConnects
         try {
             $result = $mutation();
             $this->assertAll();
-            $this->reloadRelationsLoadedBeforeTheirTarget();
 
             return $result;
         } finally {
@@ -110,24 +109,6 @@ class PendingConnects
 
         $childID = spl_object_id($child);
         $this->relations["{$childID}|{$this->childGroup($relation)}"] = $relation;
-    }
-
-    /** A refresh, as `@createMany` does, loads a connected relation as null or its default before its target exists. */
-    protected function reloadRelationsLoadedBeforeTheirTarget(): void
-    {
-        foreach ($this->relations as $relation) {
-            $child = $relation->getChild();
-            $name = $relation->getRelationName();
-            if (! $child->relationLoaded($name)) {
-                continue;
-            }
-
-            $loaded = $child->getRelation($name);
-            if ($loaded === null || ! $loaded->exists) {
-                // Eager, so apps that prevent lazy loading can still resolve it.
-                $child->load($name);
-            }
-        }
     }
 
     protected function assertAll(): void

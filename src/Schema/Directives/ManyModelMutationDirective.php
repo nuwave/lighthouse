@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Schema\Directives;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\Arguments\Argument;
@@ -52,13 +53,22 @@ abstract class ManyModelMutationDirective extends ModelMutationDirective
                         $mutated = $this->executeMutation($model, $input);
                         assert($mutated instanceof Model);
 
-                        $results[] = $mutated->refresh();
+                        $results[] = $mutated;
                     }
 
-                    return $results;
+                    return array_map(fn (Model $result): Model => $this->refreshUnlessRemoved($result), $results);
                 },
                 $model->getConnectionName(),
             );
         };
+    }
+
+    protected function refreshUnlessRemoved(Model $result): Model
+    {
+        try {
+            return $result->refresh();
+        } catch (ModelNotFoundException) {
+            return $result;
+        }
     }
 }
