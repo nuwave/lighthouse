@@ -310,6 +310,10 @@ mutation {
 }
 ```
 
+A `type` that does not resolve to a model class fails the mutation with an error.
+To limit `type` to the models the relation allows, declare it as an enum whose values are their morph types,
+and call [`Relation::enforceMorphMap()`](https://laravel.com/docs/eloquent-relationships#custom-polymorphic-types).
+
 The `disconnect` operations allows you to detach the currently associated model.
 
 ```graphql
