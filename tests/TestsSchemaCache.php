@@ -21,6 +21,7 @@ trait TestsSchemaCache
 
     protected function tearDownSchemaCache(): void
     {
-        $this->app->make(ASTCache::class)->clear();
+        $astCache = $this->app->make(ASTCache::class);
+        $astCache->clear();
     }
 }
