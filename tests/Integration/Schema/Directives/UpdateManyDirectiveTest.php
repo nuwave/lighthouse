@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Schema\Directives\ManyModelMutationDirective;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Category;
 use Tests\Utils\Models\Company;
 
 final class UpdateManyDirectiveTest extends DBTestCase
@@ -200,7 +201,7 @@ final class UpdateManyDirectiveTest extends DBTestCase
                 'updateCompanies' => [
                     [
                         'id' => '1',
-                        'name' => 'foo2',
+                        'name' => 'foo3',
                     ],
                     [
                         'id' => '1',
@@ -209,6 +210,75 @@ final class UpdateManyDirectiveTest extends DBTestCase
                 ],
             ],
         ]);
+    }
+
+    public function testKeepsOwnInputStateOfResultRemovedByLaterInput(): void
+    {
+        $parent = factory(Category::class)->create();
+        $this->assertInstanceOf(Category::class, $parent);
+
+        $child = factory(Category::class)->make();
+        $this->assertInstanceOf(Category::class, $child);
+        $child->parent()->associate($parent);
+        $child->save();
+
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        type Category {
+            category_id: ID!
+            name: String!
+        }
+
+        input UpdateCategoryInput {
+            category_id: ID!
+            name: String
+            parent: UpdateParentBelongsTo
+        }
+
+        input UpdateParentBelongsTo {
+            delete: Boolean
+        }
+
+        type Mutation {
+            updateCategories(inputs: [UpdateCategoryInput!]!): [Category!]! @updateMany
+        }
+        GRAPHQL;
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($parentID: ID!, $childID: ID!) {
+            updateCategories(inputs: [
+                {
+                    category_id: $parentID
+                    name: "removed later"
+                }
+                {
+                    category_id: $childID
+                    name: "orphan"
+                    parent: { delete: true }
+                }
+            ]) {
+                category_id
+                name
+            }
+        }
+        GRAPHQL, [
+            'parentID' => $parent->category_id,
+            'childID' => $child->category_id,
+        ])->assertExactJson([
+            'data' => [
+                'updateCategories' => [
+                    [
+                        'category_id' => (string) $parent->category_id,
+                        'name' => 'removed later',
+                    ],
+                    [
+                        'category_id' => (string) $child->category_id,
+                        'name' => 'orphan',
+                    ],
+                ],
+            ],
+        ]);
+
+        $this->assertNull(Category::find($parent->category_id));
     }
 
     public function testMissingArgument(): void

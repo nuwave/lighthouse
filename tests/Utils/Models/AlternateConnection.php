@@ -13,6 +13,7 @@ use Tests\DBTestCase;
  *
  * Foreign keys
  * @property int|null $user_id
+ * @property int|null $post_id
  *
  * Relations
  * @property-read \Tests\Utils\Models\User|null $user

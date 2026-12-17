@@ -2,10 +2,8 @@
 
 namespace Nuwave\Lighthouse\Execution\Arguments;
 
-use GraphQL\Error\Error;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Container\Container;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
 class NestedMorphTo implements ArgResolver
@@ -27,55 +25,15 @@ class NestedMorphTo implements ArgResolver
             $connectArgs = $args->arguments['connect']->value;
             $connectArgsArguments = $connectArgs->arguments;
 
-            $morphType = $this->morphTypeValue($connectArgsArguments['type']->value);
-            $this->assertMorphTypeIsModel($morphType);
-
-            $morphToModel = $this->relation->createModelByType($morphType);
-            $id = $connectArgsArguments['id']->value;
-            NestedBelongsTo::assertConnectable(
-                $morphToModel,
-                $morphToModel->getQualifiedKeyName(),
-                $id,
-            );
-
-            $morphToModel->setAttribute($morphToModel->getKeyName(), $id);
-
-            $this->relation->associate($morphToModel);
+            Container::getInstance()
+                ->make(PendingConnects::class)
+                ->connectMorphTo(
+                    relation: $this->relation,
+                    morphType: $connectArgsArguments['type']->value,
+                    id: $connectArgsArguments['id']->value,
+                );
         }
 
         NestedBelongsTo::disconnectOrDelete($this->relation, $args);
-    }
-
-    protected function assertMorphTypeIsModel(string $morphType): void
-    {
-        if (! is_subclass_of(Model::getActualClassNameForMorph($morphType), Model::class)) {
-            throw new Error(self::morphTypeIsNotModel($morphType));
-        }
-    }
-
-    public static function morphTypeIsNotModel(string $morphType): string
-    {
-        return "The morph type {$morphType} does not resolve to a model class.";
-    }
-
-    protected function morphTypeValue(mixed $morphType): string
-    {
-        if (PHP_VERSION_ID >= 80100) {
-            if ($morphType instanceof \BackedEnum) {
-                $value = $morphType->value;
-                if (! is_string($value)) {
-                    $enumClass = $morphType::class;
-                    throw new DefinitionException("Enum {$enumClass} must be string backed.");
-                }
-
-                return $value;
-            }
-
-            if ($morphType instanceof \UnitEnum) {
-                return $morphType->name;
-            }
-        }
-
-        return (string) $morphType;
     }
 }

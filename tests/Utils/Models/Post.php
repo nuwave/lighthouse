@@ -60,6 +60,12 @@ final class Post extends Model
         );
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\HasMany<\Tests\Utils\Models\AlternateConnection, $this> */
+    public function alternateConnections(): HasMany
+    {
+        return $this->hasMany(AlternateConnection::class);
+    }
+
     /** @return \Illuminate\Database\Eloquent\Relations\MorphMany<\Tests\Utils\Models\Activity, $this> */
     public function activity(): MorphMany
     {

@@ -114,6 +114,12 @@ final class Task extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\Tests\Utils\Models\User, $this> */
+    public function userByName(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'name', 'name');
+    }
+
     /**
      * @param  \Illuminate\Database\Eloquent\Builder<self>  $query
      *
