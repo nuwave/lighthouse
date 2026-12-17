@@ -5,6 +5,8 @@ namespace Tests\Integration\Execution\MutationExecutor;
 use GraphQL\Error\Error;
 use GraphQL\Type\Definition\PhpEnumType;
 use Illuminate\Container\Container;
+use Illuminate\Foundation\Application;
+use Nuwave\Lighthouse\Execution\Arguments\ConnectTarget;
 use Nuwave\Lighthouse\Execution\Arguments\PendingConnects;
 use Nuwave\Lighthouse\Execution\TransactionalMutations;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
@@ -544,6 +546,42 @@ final class MorphToTest extends DBTestCase
                 ],
             ],
         ]);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function nonModelMorphTypes(): iterable
+    {
+        yield 'class with constructor side effects' => [Application::class];
+        yield 'non-model class' => [\stdClass::class];
+        yield 'non-existing class' => ['Tests\\Utils\\Models\\DoesNotExist'];
+    }
+
+    /** @dataProvider nonModelMorphTypes */
+    #[DataProvider('nonModelMorphTypes')]
+    public function testConnectRejectsNonModelMorphTypeBeforeInstantiating(string $morphType): void
+    {
+        $container = Container::getInstance();
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        mutation ($type: String!) {
+            createImage(input: {
+                url: "foo"
+                imageable: {
+                    connect: {
+                        type: $type
+                        id: 1
+                    }
+                }
+            }) {
+                id
+            }
+        }
+        GRAPHQL, [
+            'type' => $morphType,
+        ])->assertGraphQLErrorMessage(ConnectTarget::morphTypeIsNotModel($morphType));
+
+        $this->assertSame($container, Container::getInstance());
+        $this->assertSame(0, Image::count());
     }
 
     public function testConnectsMorphToWithEnumType(): void

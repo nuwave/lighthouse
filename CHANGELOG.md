@@ -7,6 +7,35 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 You can find and compare releases at the [GitHub release page](https://github.com/nuwave/lighthouse/releases).
 
+## v6.79.0
+
+### Added
+
+- Add `@whereDoesntHaveConditions` directive to filter a query by the absence of related models matching dynamic conditions https://github.com/nuwave/lighthouse/pull/2829
+
+### Fixed
+
+- Preserve `unaliasedPath` and `rawVariableValues` of webonyx/graphql-php in the `ResolveInfo` passed to resolvers https://github.com/nuwave/lighthouse/pull/2831
+
+## v6.78.2
+
+### Fixed
+
+- Resolve fields with the same response path from different inline fragments with their own arguments https://github.com/nuwave/lighthouse/pull/2825
+- Reuse the loaded schema cache in long-running processes such as Laravel Octane without OPcache instead of requiring the cache file on every request https://github.com/nuwave/lighthouse/pull/2804
+
+### Security
+
+- Apply field builder directives and scopes of relation fields when another field loads the same relation https://github.com/nuwave/lighthouse/security/advisories/GHSA-8m2v-98gm-89jw
+- Apply field builder directives and scopes of `@belongsTo` and `@morphTo` fields that select only `id` with `shortcut_foreign_key_selection` https://github.com/nuwave/lighthouse/security/advisories/GHSA-8m2v-98gm-89jw
+- Reject a nested MorphTo `connect` whose `type` does not resolve to a model class before instantiating it https://github.com/nuwave/lighthouse/pull/2846
+
+## v6.78.1
+
+### Fixed
+
+- Support `webonyx/graphql-php` 15.53 in the federation schema printer https://github.com/nuwave/lighthouse/pull/2849
+
 ## v6.78.0
 
 ### Security

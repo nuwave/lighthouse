@@ -86,7 +86,7 @@ GRAPHQL;
         if (is_string($relation)) {
             return function (Model $parent, array $args, GraphQLContext $context, ResolveInfo $resolveInfo): Deferred {
                 $relationBatchLoader = BatchLoaderRegistry::instance(
-                    [...$this->qualifyPath($args, $resolveInfo), 'count'],
+                    [...$this->qualifyPath($args, $resolveInfo), '@count'],
                     fn (): RelationBatchLoader => new RelationBatchLoader(
                         new CountModelsLoader($this->relation(), $this->makeBuilderDecorator($parent, $args, $context, $resolveInfo)),
                     ),

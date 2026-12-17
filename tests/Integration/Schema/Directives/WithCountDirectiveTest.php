@@ -3,6 +3,7 @@
 namespace Tests\Integration\Schema\Directives;
 
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\Role;
 use Tests\Utils\Models\Task;
@@ -131,5 +132,93 @@ final class WithCountDirectiveTest extends DBTestCase
             }
         }
         GRAPHQL);
+    }
+
+    /** @dataProvider tasksLoadedAndTaskCountSelectionOrders */
+    #[DataProvider('tasksLoadedAndTaskCountSelectionOrders')]
+    public function testLoadsCountSeparatelyFromTheSameRelation(string $query): void
+    {
+        $this->mockResolver(static fn (User $user): mixed => $user->getAttribute('tasks_count'));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            user: User! @first
+        }
+
+        type User {
+            tasksLoaded: Boolean! @with(relation: "tasks") @method
+            taskCount: Int! @withCount(relation: "tasks") @mock
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        foreach (factory(Task::class, 2)->make() as $task) {
+            $this->assertInstanceOf(Task::class, $task);
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'user' => [
+                    'tasksLoaded' => true,
+                    'taskCount' => 2,
+                ],
+            ],
+        ]);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function tasksLoadedAndTaskCountSelectionOrders(): iterable
+    {
+        yield 'relation first' => [/** @lang GraphQL */ '{ user { tasksLoaded taskCount } }'];
+        yield 'count first' => [/** @lang GraphQL */ '{ user { taskCount tasksLoaded } }'];
+    }
+
+    /** @dataProvider completedCountAndAllCountSelectionOrders */
+    #[DataProvider('completedCountAndAllCountSelectionOrders')]
+    public function testResolvesFromOwnCountWhenAnotherFieldCountsTheSameRelation(string $query): void
+    {
+        $this->mockResolver(static fn (User $user): mixed => $user->getAttribute('tasks_count'));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            user: User! @first
+        }
+
+        type User {
+            completedCount: Int! @withCount(relation: "tasks", scopes: ["completed"]) @mock
+            allCount: Int! @count(relation: "tasks")
+        }
+        GRAPHQL;
+
+        $user = factory(User::class)->create();
+        $this->assertInstanceOf(User::class, $user);
+
+        foreach ([now(), null] as $completedAt) {
+            $task = factory(Task::class)->make();
+            $this->assertInstanceOf(Task::class, $task);
+            $task->completed_at = $completedAt;
+            $task->user()->associate($user);
+            $task->save();
+        }
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'user' => [
+                    'completedCount' => 1,
+                    'allCount' => 2,
+                ],
+            ],
+        ]);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function completedCountAndAllCountSelectionOrders(): iterable
+    {
+        yield 'scoped first' => [/** @lang GraphQL */ '{ user { completedCount allCount } }'];
+        yield 'unscoped first' => [/** @lang GraphQL */ '{ user { allCount completedCount } }'];
     }
 }

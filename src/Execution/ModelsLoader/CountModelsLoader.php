@@ -26,19 +26,22 @@ class CountModelsLoader implements ModelsLoader
 
     public static function extractCount(Model $model, string $relationName): int
     {
-        /**
-         * This is the name that Eloquent gives to the attribute that contains the count.
-         *
-         * @see \Illuminate\Database\Eloquent\Concerns\QueriesRelationships::withCount()
-         */
-        $countAttributeName = Str::snake("{$relationName}_count");
-
-        $count = $model->getAttribute($countAttributeName);
+        $count = $model->getAttribute(self::countAttributeName($relationName));
         if (! is_numeric($count)) {
             $nonNumericCount = Utils::printSafe($count);
             throw new \Exception("Expected numeric count, got: {$nonNumericCount}.");
         }
 
         return (int) $count;
+    }
+
+    /**
+     * This is the name that Eloquent gives to the attribute that contains the count.
+     *
+     * @see \Illuminate\Database\Eloquent\Concerns\QueriesRelationships::withCount()
+     */
+    public static function countAttributeName(string $relationName): string
+    {
+        return Str::snake("{$relationName}_count");
     }
 }

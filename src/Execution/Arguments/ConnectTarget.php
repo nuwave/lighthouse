@@ -33,9 +33,13 @@ class ConnectTarget
      */
     public static function ofMorphTo(MorphTo $relation, mixed $morphType): self
     {
-        $class = Model::getActualClassNameForMorph(static::morphTypeValue($morphType));
+        $morphTypeValue = static::morphTypeValue($morphType);
+        $class = Model::getActualClassNameForMorph($morphTypeValue);
+        if (! is_subclass_of($class, Model::class)) {
+            throw new Error(self::morphTypeIsNotModel($morphTypeValue));
+        }
+
         $related = new $class();
-        assert($related instanceof Model, 'morph types resolve to model classes');
 
         if ($related->getConnectionName() === null) {
             $related->setConnection($relation->getChild()->getConnectionName());
@@ -45,6 +49,11 @@ class ConnectTarget
             related: $related,
             qualifiedKey: $related->getQualifiedKeyName(),
         );
+    }
+
+    public static function morphTypeIsNotModel(string $morphType): string
+    {
+        return "The morph type {$morphType} does not resolve to a model class.";
     }
 
     protected static function morphTypeValue(mixed $morphType): string

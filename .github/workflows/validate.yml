@@ -97,7 +97,7 @@ jobs:
       fail-fast: false
       matrix: *matrix
 
-    services:
+    services: &services
       mysql:
         image: mysql:5.7
         env:
@@ -152,20 +152,7 @@ jobs:
   coverage:
     runs-on: ubuntu-latest
 
-    services:
-      mysql:
-        image: mysql:5.7
-        env:
-          MYSQL_ROOT_PASSWORD: root
-          MYSQL_DATABASE: test
-        ports:
-          - 3306
-        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
-      redis:
-        image: redis:6
-        ports:
-          - 6379
-        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=3
+    services: *services
 
     steps:
       - uses: actions/checkout@v7
@@ -194,3 +181,32 @@ jobs:
         uses: codecov/codecov-action@v7
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  phpunit-opcache:
+    name: PHPUnit with OPcache
+    runs-on: ubuntu-latest
+
+    services: *services
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.5"
+          coverage: none
+          extensions: ${{ env.REQUIRED_PHP_EXTENSIONS }}
+          ini-values: zend.assertions=1, opcache.enable_cli=1
+
+      - name: "Cache composer dependencies"
+        uses: actions/cache@v6
+        with:
+          path: ~/.composer/cache
+          key: php-8.5-composer-^13
+
+      - run: composer require laravel/framework:^13 --no-interaction --prefer-dist --no-progress
+
+      - run: vendor/bin/phpunit
+        env:
+          LIGHTHOUSE_TEST_DB_PORT: ${{ job.services.mysql.ports['3306'] }}
+          LIGHTHOUSE_TEST_REDIS_PORT: ${{ job.services.redis.ports['6379'] }}

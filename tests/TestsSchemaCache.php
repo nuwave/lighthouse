@@ -3,7 +3,7 @@
 namespace Tests;
 
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
-use Illuminate\Filesystem\Filesystem;
+use Nuwave\Lighthouse\Schema\AST\ASTCache;
 
 trait TestsSchemaCache
 {
@@ -21,7 +21,7 @@ trait TestsSchemaCache
 
     protected function tearDownSchemaCache(): void
     {
-        $filesystem = $this->app->make(Filesystem::class);
-        $filesystem->delete($this->schemaCachePath());
+        $astCache = $this->app->make(ASTCache::class);
+        $astCache->clear();
     }
 }
