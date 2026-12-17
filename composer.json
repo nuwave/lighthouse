@@ -28,6 +28,7 @@
     "require": {
         "php": "^8",
         "ext-json": "*",
+        "composer-runtime-api": "^2",
         "haydenpierce/class-finder": "^0.4 || ^0.5 || ^0.6",
         "illuminate/auth": "^9 || ^10 || ^11 || ^12 || ^13",
         "illuminate/bus": "^9 || ^10 || ^11 || ^12 || ^13",
@@ -43,7 +44,6 @@
         "webonyx/graphql-php": "^15"
     },
     "require-dev": {
-        "composer-runtime-api": "^2",
         "algolia/algoliasearch-client-php": "^3",
         "bensampo/laravel-enum": "^5 || ^6",
         "ergebnis/composer-normalize": "^2.2.2",

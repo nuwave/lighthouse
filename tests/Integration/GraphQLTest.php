@@ -2,6 +2,12 @@
 
 namespace Tests\Integration;
 
+use GraphQL\Validator\Rules\DisableIntrospection;
+use Illuminate\Contracts\Events\Dispatcher as EventsDispatcher;
+use Nuwave\Lighthouse\Events\EndExecution;
+use Nuwave\Lighthouse\Events\ManipulateResult;
+use Nuwave\Lighthouse\Support\Contracts\ProvidesCacheableValidationRules;
+use Nuwave\Lighthouse\Support\Contracts\ProvidesValidationRules;
 use Tests\TestCase;
 use Tests\Utils\Queries\Bar;
 use Tests\Utils\Queries\Foo;
@@ -105,5 +111,57 @@ final class GraphQLTest extends TestCase
                     ],
                 ],
             ]);
+    }
+
+    public function testRunsCacheableValidationRulesOfCustomProvider(): void
+    {
+        $this->app->bind(ProvidesValidationRules::class, static fn (): ProvidesCacheableValidationRules => new class implements ProvidesCacheableValidationRules {
+            public function cacheableValidationRules(): array
+            {
+                return [
+                    DisableIntrospection::class => new DisableIntrospection(DisableIntrospection::ENABLED),
+                ];
+            }
+
+            /** @return array<string, \GraphQL\Validator\Rules\ValidationRule> */
+            public function validationRules(): array
+            {
+                return [];
+            }
+        });
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            __schema {
+                queryType {
+                    name
+                }
+            }
+        }
+        GRAPHQL)->assertGraphQLErrorMessage(DisableIntrospection::introspectionDisabledMessage());
+    }
+
+    public function testFinalizesResultOfQueryRejectedByCacheableValidationRules(): void
+    {
+        $eventsDispatcher = $this->app->make(EventsDispatcher::class);
+
+        $manipulateResult = null;
+        $eventsDispatcher->listen(ManipulateResult::class, static function (ManipulateResult $event) use (&$manipulateResult): void {
+            $manipulateResult = $event;
+        });
+
+        $endExecution = null;
+        $eventsDispatcher->listen(EndExecution::class, static function (EndExecution $event) use (&$endExecution): void {
+            $endExecution = $event;
+        });
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            missing
+        }
+        GRAPHQL)->assertGraphQLErrorMessage('Cannot query field "missing" on type "Query".');
+
+        $this->assertInstanceOf(ManipulateResult::class, $manipulateResult);
+        $this->assertInstanceOf(EndExecution::class, $endExecution);
     }
 }

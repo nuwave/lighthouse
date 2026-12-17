@@ -2,6 +2,7 @@
 
 namespace Nuwave\Lighthouse;
 
+use Composer\InstalledVersions;
 use GraphQL\Error\DebugFlag;
 use GraphQL\Error\Error;
 use GraphQL\Error\SyntaxError;
@@ -15,6 +16,7 @@ use GraphQL\Server\RequestError;
 use GraphQL\Type\Schema;
 use GraphQL\Validator\DocumentValidator;
 use GraphQL\Validator\Rules\QueryComplexity;
+use GraphQL\Validator\Rules\ValidationRule;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Cache\Factory as CacheFactory;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
@@ -22,6 +24,7 @@ use Illuminate\Contracts\Events\Dispatcher as EventsDispatcher;
 use Illuminate\Pipeline\Pipeline;
 use Illuminate\Support\Collection;
 use Nuwave\Lighthouse\Cache\QueryCache;
+use Nuwave\Lighthouse\Deprecation\DetectDeprecatedUsage;
 use Nuwave\Lighthouse\Events\BuildExtensionsResponse;
 use Nuwave\Lighthouse\Events\EndExecution;
 use Nuwave\Lighthouse\Events\EndOperationOrOperations;
@@ -29,11 +32,11 @@ use Nuwave\Lighthouse\Events\ManipulateResult;
 use Nuwave\Lighthouse\Events\StartExecution;
 use Nuwave\Lighthouse\Events\StartOperationOrOperations;
 use Nuwave\Lighthouse\Execution\BatchLoader\BatchLoaderRegistry;
-use Nuwave\Lighthouse\Execution\CacheableValidationRulesProvider;
 use Nuwave\Lighthouse\Execution\ErrorPool;
 use Nuwave\Lighthouse\Schema\SchemaBuilder;
 use Nuwave\Lighthouse\Schema\Values\FieldValue;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
+use Nuwave\Lighthouse\Support\Contracts\ProvidesCacheableValidationRules;
 use Nuwave\Lighthouse\Support\Contracts\ProvidesValidationRules;
 use Nuwave\Lighthouse\Support\Utils as LighthouseUtils;
 
@@ -53,6 +56,9 @@ class GraphQL
      * @var ErrorsHandler
      */
     protected $errorsHandler;
+
+    /** Identifies the installed libraries once per process, since their rules change between releases. */
+    protected ?string $installedVersions = null;
 
     public function __construct(
         protected SchemaBuilder $schemaBuilder,
@@ -137,34 +143,46 @@ class GraphQL
             new StartExecution($schema, $query, $variables, $operationName, $context),
         );
 
-        if ($this->providesValidationRules instanceof CacheableValidationRulesProvider) {
+        $deprecationRules = [];
+        $cacheableValidationErrors = [];
+        if ($this->providesValidationRules instanceof ProvidesCacheableValidationRules) {
             $cacheableValidationRules = $this->providesValidationRules->cacheableValidationRules();
 
-            $errors = $this->validateCacheableRules($cacheableValidationRules, $schema, $this->schemaBuilder->schemaHash(), $query, $queryHash);
-            if ($errors !== []) {
-                return new ExecutionResult(null, $errors);
-            }
+            // Deprecation detection reports usage, so it must run on every request
+            $deprecationRules = array_filter($cacheableValidationRules, static fn (ValidationRule $rule): bool => $rule instanceof DetectDeprecatedUsage);
+
+            $cachedValidationRules = array_diff_key($cacheableValidationRules, $deprecationRules);
+            $cacheableValidationErrors = $this->validateCacheableRules($cachedValidationRules, $schema, $this->schemaBuilder->schemaHash(), $query, $queryHash);
         }
 
-        $validationRules = $this->providesValidationRules->validationRules();
+        if ($cacheableValidationErrors !== []) {
+            DocumentValidator::validate($schema, $query, $deprecationRules);
 
-        $result = GraphQLBase::executeQuery(
-            $schema,
-            $query,
-            $root,
-            $context,
-            $variables,
-            $operationName,
-            null,
-            $validationRules,
-        );
+            $result = new ExecutionResult(null, $cacheableValidationErrors);
+            $queryComplexity = null;
+        } else {
+            $providedValidationRules = $this->providesValidationRules->validationRules() ?? DocumentValidator::allRules();
+            $missingDeprecationRules = array_filter($deprecationRules, static fn (ValidationRule $rule): bool => ! in_array($rule, $providedValidationRules, true));
+            $validationRules = array_merge($providedValidationRules, array_values($missingDeprecationRules));
 
-        $queryComplexityRule = $validationRules[QueryComplexity::class] ?? null;
-        $queryComplexity = $queryComplexityRule instanceof QueryComplexity
-            // TODO remove this check when updating the required version of webonyx/graphql-php
-            && method_exists($queryComplexityRule, 'getQueryComplexity') // @phpstan-ignore function.alreadyNarrowedType (depends on the used library version)
-                ? $queryComplexityRule->getQueryComplexity()
-                : null;
+            $result = GraphQLBase::executeQuery(
+                $schema,
+                $query,
+                $root,
+                $context,
+                $variables,
+                $operationName,
+                null,
+                $validationRules,
+            );
+
+            $queryComplexityRule = $validationRules[QueryComplexity::class] ?? null;
+            $queryComplexity = $queryComplexityRule instanceof QueryComplexity
+                // TODO remove this check when updating the required version of webonyx/graphql-php
+                && method_exists($queryComplexityRule, 'getQueryComplexity') // @phpstan-ignore function.alreadyNarrowedType (depends on the used library version)
+                    ? $queryComplexityRule->getQueryComplexity()
+                    : null;
+        }
 
         /** @var array<\Nuwave\Lighthouse\Execution\ExtensionsResponse|null> $extensionsResponses */
         $extensionsResponses = (array) $this->eventDispatcher->dispatch(
@@ -416,7 +434,18 @@ class GraphQL
         $cacheFactory = Container::getInstance()->make(CacheFactory::class);
         $store = $cacheFactory->store($validationCacheConfig['store']);
 
-        $cacheKey = "lighthouse:validation:{$schemaHash}:{$queryHash}";
+        $cacheKey = 'lighthouse:validation:' . hash('sha256', \Safe\json_encode([
+            $schemaHash,
+            $queryHash,
+            $this->providesValidationRules::class,
+            $this->configRepository->get('lighthouse.security'),
+            $this->installedVersions ??= \Safe\json_encode([
+                InstalledVersions::getVersion('webonyx/graphql-php'),
+                InstalledVersions::getReference('webonyx/graphql-php'),
+                InstalledVersions::getVersion('nuwave/lighthouse'),
+                InstalledVersions::getReference('nuwave/lighthouse'),
+            ]),
+        ]));
 
         $cachedResult = $store->get($cacheKey);
         if ($cachedResult !== null) {
