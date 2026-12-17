@@ -15,6 +15,7 @@ use GraphQL\Type\Definition\ScalarType;
 use GraphQL\Type\Definition\UnionType;
 use GraphQL\Type\Schema;
 use GraphQL\Type\SchemaConfig;
+use Illuminate\Container\Container;
 use Nuwave\Lighthouse\Federation\Directives\AuthenticatedDirective;
 use Nuwave\Lighthouse\Federation\Directives\CacheTagDirective;
 use Nuwave\Lighthouse\Federation\Directives\ComposeDirectiveDirective;
@@ -78,6 +79,11 @@ class FederationPrinter
 
     public static function print(Schema $schema): string
     {
+        // Directives may be added after the AST was validated, e.g. by later ManipulateAST listeners
+        Container::getInstance()
+            ->make(ImportedDirectivesValidator::class)
+            ->validateSchema($schema);
+
         $config = SchemaConfig::create();
 
         $types = $schema->getTypeMap();

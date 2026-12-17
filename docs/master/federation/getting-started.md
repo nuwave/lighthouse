@@ -57,7 +57,7 @@ The imported directives are preserved in `_service.sdl` and in `lighthouse:print
 The router handles authentication (`@authenticated`), JWT scopes (`@requiresScopes`), authorization policies (`@policy`), contextual argument values (`@context` and `@fromContext`), demand control (`@cost` and `@listSize`), and cache invalidation (`@cacheTag`).
 These directives declare router behavior and do not add local Laravel authorization, cost limits, or caching.
 
-Using one of these directives without importing it through `@link` throws a `DefinitionException` when the schema is built.
+Using one of these directives without importing it through `@link` throws a `DefinitionException` when the schema is built, validated or printed for federation.
 Otherwise, it would be silently left out of `_service.sdl`, and the router would never see the restriction.
 A directive with the same name that your application defines itself is still allowed.
 

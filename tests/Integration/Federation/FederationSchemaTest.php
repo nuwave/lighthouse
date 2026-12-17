@@ -2,11 +2,16 @@
 
 namespace Tests\Integration\Federation;
 
+use GraphQL\Language\AST\ObjectTypeDefinitionNode;
+use GraphQL\Language\Parser;
 use GraphQL\Type\Definition\UnionType;
+use Illuminate\Contracts\Events\Dispatcher as EventsDispatcher;
 use Nuwave\Lighthouse\Console\PrintSchemaCommand;
+use Nuwave\Lighthouse\Events\ManipulateAST;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Federation\FederationPrinter;
 use Nuwave\Lighthouse\Federation\FederationServiceProvider;
+use Nuwave\Lighthouse\Schema\SchemaBuilder;
 use Nuwave\Lighthouse\Schema\Validator;
 use Tests\TestCase;
 
@@ -334,7 +339,7 @@ final class FederationSchemaTest extends TestCase
 
     public function testThrowsIfFederationV2DirectiveIsUsedWithoutImportInFederationV2(): void
     {
-        $this->expectExceptionObject(new DefinitionException('The federation directive @authenticated is used on type User but not imported, so it would be missing from the subgraph schema. Add "@authenticated" to the import argument of @link with a federation v2 url.'));
+        $this->expectExceptionObject(new DefinitionException('The federation directive @authenticated is used but not imported, so it would be missing from the subgraph schema. Add "@authenticated" to the import argument of @link with a federation v2 url.'));
 
         $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
         extend schema @link(url: "https://specs.apollo.dev/federation/v2.3", import: ["@key"])
@@ -372,6 +377,49 @@ final class FederationSchemaTest extends TestCase
           secret: String @policy(policies: [["admin"]])
         }
         GRAPHQL);
+    }
+
+    public function testThrowsIfFederationV2DirectiveIsUsedWithoutImportOnDirectiveArgument(): void
+    {
+        $this->expectException(DefinitionException::class);
+
+        $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
+        extend schema @link(url: "https://specs.apollo.dev/federation/v2.12", import: ["@key"])
+
+        directive @custom(value: String @cost(weight: 1)) on FIELD_DEFINITION
+
+        type User @key(fields: "id") {
+          id: ID!
+        }
+        GRAPHQL);
+    }
+
+    public function testThrowsIfFederationV2DirectiveIsAddedWithoutImportByLaterASTManipulation(): void
+    {
+        $this->app->make(EventsDispatcher::class)->listen(ManipulateAST::class, static function (ManipulateAST $manipulateAST): void {
+            $user = $manipulateAST->documentAST->types['User'];
+            assert($user instanceof ObjectTypeDefinitionNode);
+
+            foreach ($user->fields as $field) {
+                if ($field->name->value === 'secret') {
+                    $field->directives[] = Parser::directive('@authenticated');
+                }
+            }
+        });
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        extend schema @link(url: "https://specs.apollo.dev/federation/v2.12", import: ["@key"])
+
+        type User @key(fields: "id") {
+          id: ID!
+          secret: String
+        }
+        GRAPHQL;
+
+        $schema = $this->app->make(SchemaBuilder::class)->schema();
+
+        $this->expectException(DefinitionException::class);
+        FederationPrinter::print($schema);
     }
 
     public function testPreservesDirectivesOnUnionExtensions(): void
