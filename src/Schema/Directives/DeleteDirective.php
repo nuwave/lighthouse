@@ -12,7 +12,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
+use Nuwave\Lighthouse\Execution\Arguments\ParentRelationScope;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Support\Contracts\ArgManipulator;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
@@ -88,6 +90,14 @@ GRAPHQL;
                 }
 
                 $relation->delete();
+            }
+        } elseif (ParentRelationScope::applies($relation)) {
+            $relatedModels = ParentRelationScope::findMany(
+                $relation,
+                Arr::wrap($idOrIds),
+            );
+            foreach ($relatedModels as $related) {
+                $related->delete();
             }
         } else {
             $related = $relation->make();

@@ -32,6 +32,17 @@ final class Role extends Model
             ->withPivot('meta');
     }
 
+    /** @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<\Tests\Utils\Models\User, $this, \Illuminate\Database\Eloquent\Relations\Pivot> */
+    public function usersByCompany(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            related: User::class,
+            table: 'role_user',
+            relatedPivotKey: 'user_id',
+            relatedKey: 'company_id',
+        );
+    }
+
     /** @return \Illuminate\Database\Eloquent\Relations\BelongsTo<\Tests\Utils\Models\ACL, $this> */
     public function acl(): BelongsTo
     {
