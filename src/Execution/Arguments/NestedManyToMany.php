@@ -42,7 +42,12 @@ class NestedManyToMany implements ArgResolver
         }
 
         if ($args->has('update')) {
-            $updateModel = new ResolveNested(new UpdateModel(new SaveModel($relation)));
+            $updateModel = new ResolveNested(
+                new UpdateModel(
+                    new SaveModel($relation),
+                    parentRelation: $relation,
+                ),
+            );
 
             foreach ($args->arguments['update']->value as $childArgs) {
                 $updateModel($relation->make(), $childArgs);
@@ -50,7 +55,12 @@ class NestedManyToMany implements ArgResolver
         }
 
         if ($args->has('upsert')) {
-            $upsertModel = new ResolveNested(new UpsertModel(new SaveModel($relation)));
+            $upsertModel = new ResolveNested(
+                new UpsertModel(
+                    new SaveModel($relation),
+                    parentRelation: $relation,
+                ),
+            );
 
             foreach ($args->arguments['upsert']->value as $childArgs) {
                 $upsertModel($relation->make(), $childArgs);
@@ -59,6 +69,8 @@ class NestedManyToMany implements ArgResolver
 
         if ($args->has('delete')) {
             $ids = $args->arguments['delete']->toPlain();
+
+            ParentRelationScope::assertRelated($relation, Arr::wrap($ids));
 
             $relation->detach($ids);
             $relation->getRelated()::destroy($ids);
@@ -71,9 +83,15 @@ class NestedManyToMany implements ArgResolver
         }
 
         if ($args->has('disconnect')) {
-            $relation->detach(
-                $args->arguments['disconnect']->toPlain(),
+            $ids = $args->arguments['disconnect']->toPlain();
+
+            ParentRelationScope::assertRelated(
+                relation: $relation,
+                ids: $ids,
+                key: $relation->getRelatedKeyName(),
             );
+
+            $relation->detach($ids);
         }
     }
 
