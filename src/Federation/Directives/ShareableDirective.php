@@ -33,7 +33,7 @@ If a field is included in an entity's @key directive, that field is automaticall
 
 https://www.apollographql.com/docs/federation/federated-types/federated-directives#shareable
 """
-directive @shareable on FIELD_DEFINITION | OBJECT
+directive @shareable repeatable on FIELD_DEFINITION | OBJECT
 GRAPHQL;
     }
 }

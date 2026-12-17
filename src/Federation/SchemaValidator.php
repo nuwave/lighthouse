@@ -20,11 +20,14 @@ class SchemaValidator
 {
     public function __construct(
         protected DirectiveLocator $directiveLocator,
+        protected ImportedDirectivesValidator $importedDirectivesValidator,
     ) {}
 
     public function handle(ValidateSchema $validateSchema): void
     {
         $schema = $validateSchema->schema;
+
+        $this->importedDirectivesValidator->validateSchema($schema);
 
         foreach ($schema->getTypeMap() as $type) {
             if ($type instanceof ObjectType) {

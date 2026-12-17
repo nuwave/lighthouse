@@ -15,10 +15,15 @@ use Nuwave\Lighthouse\Schema\TypeRegistry;
 
 class ASTManipulator
 {
+    public function __construct(
+        protected ImportedDirectivesValidator $importedDirectivesValidator,
+    ) {}
+
     public function handle(ManipulateAST $manipulateAST): void
     {
         $documentAST = $manipulateAST->documentAST;
 
+        $this->importedDirectivesValidator->validateDocumentAST($documentAST);
         $this->addScalars($documentAST);
         $this->addEntityUnion($documentAST);
         $this->addRootFields($documentAST);

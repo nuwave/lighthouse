@@ -199,6 +199,7 @@ class ASTBuilder
 
         $this->assertExtensionMatchesDefinition($typeExtension, $extendedUnion);
 
+        $extendedUnion->directives = $extendedUnion->directives->merge($typeExtension->directives);
         $extendedUnion->types = ASTHelper::mergeUniqueNodeList(
             $extendedUnion->types,
             $typeExtension->types,

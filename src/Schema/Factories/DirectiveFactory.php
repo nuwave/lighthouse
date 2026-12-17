@@ -27,6 +27,7 @@ class DirectiveFactory
                 'name' => $argument->name->value,
                 'description' => $argument->description?->value,
                 'type' => $argumentType,
+                'astNode' => $argument,
             ];
 
             if (($defaultValue = $argument->defaultValue) !== null) {
