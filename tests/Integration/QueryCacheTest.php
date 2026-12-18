@@ -2,7 +2,9 @@
 
 namespace Tests\Integration;
 
+use GraphQL\Error\Error;
 use GraphQL\Language\Parser;
+use GraphQL\Utils\AST;
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Cache\Events\CacheMissed;
 use Illuminate\Cache\Events\KeyWritten;
@@ -155,7 +157,7 @@ final class QueryCacheTest extends TestCase
         $config->set('lighthouse.query_cache.mode', 'opcache');
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
-        $expectedFilePath = 'lighthouse-query-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
+        $expectedFilePath = 'lighthouse-query-v3-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
         $filesystem->assertMissing($expectedFilePath);
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -181,6 +183,182 @@ final class QueryCacheTest extends TestCase
         $filesystem->assertExists($expectedFilePath);
     }
 
+    /** @dataProvider modes */
+    #[DataProvider('modes')]
+    public function testValidationErrorsFromCachedQueryHaveLocations(string $mode): void
+    {
+        $this->skipUnlessFromArrayRestoresSource();
+
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        query ($unused: Int) {
+            foo
+        }
+        GRAPHQL;
+
+        $expectedLocations = [
+            [
+                'line' => 1,
+                'column' => 8,
+            ],
+        ];
+
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+    }
+
+    /** @dataProvider modes */
+    #[DataProvider('modes')]
+    public function testExecutionErrorsFromCachedQueryHaveLocations(string $mode): void
+    {
+        $this->skipUnlessFromArrayRestoresSource();
+
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $this->mockResolver(static fn () => throw new Error('foo'));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @mock
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $expectedLocations = [
+            [
+                'line' => 2,
+                'column' => 5,
+            ],
+        ];
+
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+    }
+
+    /** @dataProvider modes */
+    #[DataProvider('modes')]
+    public function testErrorsFromPersistedQueryHaveLocations(string $mode): void
+    {
+        $this->skipUnlessFromArrayRestoresSource();
+
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+        $config->set('lighthouse.persisted_queries', true);
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        query ($unused: Int) {
+            foo
+        }
+        GRAPHQL;
+
+        $extensions = [
+            'persistedQuery' => [
+                'version' => 1,
+                'sha256Hash' => hash('sha256', $query),
+            ],
+        ];
+
+        $expectedLocations = [
+            [
+                'line' => 1,
+                'column' => 8,
+            ],
+        ];
+
+        $this->postGraphQL([
+            'query' => $query,
+            'extensions' => $extensions,
+        ])->assertJsonPath('errors.0.locations', $expectedLocations);
+        $this->postGraphQL([
+            'extensions' => $extensions,
+        ])->assertJsonPath('errors.0.locations', $expectedLocations);
+    }
+
+    public function testErrorsFromStoreInHybridModeHaveLocations(): void
+    {
+        $this->skipUnlessFromArrayRestoresSource();
+
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', 'hybrid');
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        query ($unused: Int) {
+            foo
+        }
+        GRAPHQL;
+        $queryHash = hash('sha256', $query);
+
+        Cache::put(key: "lighthouse:query:v3:{$queryHash}", value: [
+            'ast' => Parser::parse($query)->toArray(),
+            'query' => $query,
+        ]);
+
+        $expectedLocations = [
+            [
+                'line' => 1,
+                'column' => 8,
+            ],
+        ];
+
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+        $filesystem->assertExists("lighthouse-query-v3-{$queryHash}.php");
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+    }
+
+    /** @dataProvider opcacheModes */
+    #[DataProvider('opcacheModes')]
+    public function testRebuildsFileWithoutQuery(string $mode): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+        $fileName = 'lighthouse-query-v3-' . hash('sha256', $query) . '.php';
+
+        $astArray = Parser::parse($query)->toArray();
+        $filesystem->put($fileName, '<?php return ' . var_export($astArray, true) . ';');
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $this->assertSame($query, (require $filesystem->path($fileName))['query']);
+    }
+
     /** @dataProvider opcacheModes */
     #[DataProvider('opcacheModes')]
     public function testRejectsHashThatIsNotSha256(string $mode): void
@@ -192,7 +370,7 @@ final class QueryCacheTest extends TestCase
         $config->set('lighthouse.query_cache.mode', $mode);
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
-        $filesystem->makeDirectory('lighthouse-query-');
+        $filesystem->makeDirectory('lighthouse-query-v3-');
         $filesystem->put('victim.php', '<?php return "not an array";');
 
         $graphQL = $this->app->make(GraphQL::class);
@@ -225,7 +403,7 @@ final class QueryCacheTest extends TestCase
 
         $event = Event::fake();
 
-        $expectedFilePath = 'lighthouse-query-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
+        $expectedFilePath = 'lighthouse-query-v3-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
         $filesystem->assertMissing($expectedFilePath);
 
         // First request should miss both caches and create both store and file cache
@@ -278,14 +456,17 @@ final class QueryCacheTest extends TestCase
         GRAPHQL;
         $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
 
-        $expectedFilePath = "lighthouse-query-{$queryHash}.php";
+        $expectedFilePath = "lighthouse-query-v3-{$queryHash}.php";
         $filesystem->assertMissing($expectedFilePath);
 
         $queryInstance = Parser::parse($query);
 
         Cache::put(
-            key: "lighthouse:query:v2:{$queryHash}",
-            value: $queryInstance->toArray(),
+            key: "lighthouse:query:v3:{$queryHash}",
+            value: [
+                'ast' => $queryInstance->toArray(),
+                'query' => $query,
+            ],
         );
 
         $event = Event::fake();
@@ -322,7 +503,7 @@ final class QueryCacheTest extends TestCase
         $config->set('lighthouse.query_cache.mode', 'opcache');
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
-        $fileName = 'lighthouse-query-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
+        $fileName = 'lighthouse-query-v3-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
         $filesystem->put($fileName, '');
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -347,7 +528,7 @@ final class QueryCacheTest extends TestCase
         $config->set('lighthouse.query_cache.mode', 'opcache');
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
-        $fileName = 'lighthouse-query-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
+        $fileName = 'lighthouse-query-v3-ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0.php';
         $filesystem->put($fileName, "<?php return array (\n  'kind' => 'Document',");
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
@@ -373,9 +554,9 @@ final class QueryCacheTest extends TestCase
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
         $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
-        $fileName = "lighthouse-query-{$queryHash}.php";
+        $fileName = "lighthouse-query-v3-{$queryHash}.php";
         $filesystem->put($fileName, '');
-        Cache::put(key: "lighthouse:query:v2:{$queryHash}", value: '');
+        Cache::put(key: "lighthouse:query:v3:{$queryHash}", value: '');
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -388,7 +569,7 @@ final class QueryCacheTest extends TestCase
         ]);
 
         $this->assertIsArray(require $filesystem->path($fileName));
-        $this->assertIsArray(Cache::get("lighthouse:query:v2:{$queryHash}"));
+        $this->assertIsArray(Cache::get("lighthouse:query:v3:{$queryHash}"));
     }
 
     public function testNeverRunsCodeFromStoreInHybridMode(): void
@@ -401,10 +582,10 @@ final class QueryCacheTest extends TestCase
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
         $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
-        $fileName = "lighthouse-query-{$queryHash}.php";
+        $fileName = "lighthouse-query-v3-{$queryHash}.php";
         $plantedCode = '<?php throw new \\Exception("Code from the cache store ran.");';
         Cache::put(key: "lighthouse:query:{$queryHash}", value: $plantedCode);
-        Cache::put(key: "lighthouse:query:v2:{$queryHash}", value: $plantedCode);
+        Cache::put(key: "lighthouse:query:v3:{$queryHash}", value: $plantedCode);
 
         $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
         {
@@ -439,7 +620,10 @@ final class QueryCacheTest extends TestCase
         $queryHash = 'ec859ac754fc185143d0daf8dcfa644b5e2271e219b9a8f80c3a6fdfb0ce67d0';
         $astArray = Parser::parse($query)->toArray();
         $astArray['definitions'][0]['selectionSet']['selections'][0]['planted'] = new \ArrayObject();
-        Cache::put(key: "lighthouse:query:v2:{$queryHash}", value: $astArray);
+        Cache::put(key: "lighthouse:query:v3:{$queryHash}", value: [
+            'ast' => $astArray,
+            'query' => $query,
+        ]);
 
         $this->graphQL($query)->assertExactJson([
             'data' => [
@@ -447,8 +631,54 @@ final class QueryCacheTest extends TestCase
             ],
         ]);
 
-        $contents = $filesystem->get("lighthouse-query-{$queryHash}.php");
+        $contents = $filesystem->get("lighthouse-query-v3-{$queryHash}.php");
         $this->assertIsString($contents);
         $this->assertStringNotContainsString('__set_state', $contents);
+    }
+
+    public function testKeepsQueryWhenHybridModeWritesFileFromStore(): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', 'hybrid');
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+        $queryHash = hash('sha256', $query);
+
+        Cache::put(key: "lighthouse:query:v3:{$queryHash}", value: [
+            'ast' => Parser::parse($query)->toArray(),
+            'query' => $query,
+        ]);
+
+        $this->graphQL($query)->assertExactJson([
+            'data' => [
+                'foo' => Foo::THE_ANSWER,
+            ],
+        ]);
+
+        $this->assertSame($query, (require $filesystem->path("lighthouse-query-v3-{$queryHash}.php"))['query']);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function modes(): iterable
+    {
+        yield ['store'];
+        yield ['opcache'];
+        yield ['hybrid'];
+    }
+
+    private function skipUnlessFromArrayRestoresSource(): void
+    {
+        // TODO remove after requiring webonyx/graphql-php with the source parameter of AST::fromArray()
+        if ((new \ReflectionMethod(AST::class, 'fromArray'))->getNumberOfParameters() < 2) {
+            $this->markTestSkipped('Requires webonyx/graphql-php that restores the source in AST::fromArray().');
+        }
     }
 }

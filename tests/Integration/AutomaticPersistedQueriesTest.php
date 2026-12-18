@@ -124,9 +124,9 @@ final class AutomaticPersistedQueriesTest extends TestCase
             ],
         ]);
 
-        $filesystem->assertExists('lighthouse-query-' . $sha256 . '.php');
+        $filesystem->assertExists('lighthouse-query-v3-' . $sha256 . '.php');
         // Simulate different server by deleting the local file - cache will fall back now
-        $filesystem->delete('lighthouse-query-' . $sha256 . '.php');
+        $filesystem->delete('lighthouse-query-v3-' . $sha256 . '.php');
 
         // run without query, the query should still be cached
         $this->postGraphQL([
@@ -153,7 +153,7 @@ final class AutomaticPersistedQueriesTest extends TestCase
         $config->set('lighthouse.query_cache.mode', 'opcache');
         $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
 
-        $filesystem->makeDirectory('lighthouse-query-');
+        $filesystem->makeDirectory('lighthouse-query-v3-');
         $filesystem->put('victim.php', '<?php return "not an array";');
 
         $this->postGraphQL([
