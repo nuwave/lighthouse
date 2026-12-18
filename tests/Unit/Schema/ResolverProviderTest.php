@@ -10,9 +10,12 @@ use Nuwave\Lighthouse\Schema\RootType;
 use Nuwave\Lighthouse\Schema\Values\FieldValue;
 use Nuwave\Lighthouse\Schema\Values\TypeValue;
 use Tests\TestCase;
+use Tests\Utils\BindsScopedService;
 
 final class ResolverProviderTest extends TestCase
 {
+    use BindsScopedService;
+
     protected ResolverProvider $resolverProvider;
 
     protected function setUp(): void
@@ -44,6 +47,19 @@ final class ResolverProviderTest extends TestCase
         $this->resolverProvider->provideResolver($fieldValue);
 
         self::expectNotToPerformAssertions();
+    }
+
+    public function testConventionBasedResolverUsesScopedServicesOfTheCurrentScope(): void
+    {
+        $this->bindScopedService();
+
+        $resolver = $this->resolverProvider->provideResolver(
+            $this->constructFieldValue('scopedNumber: Int'),
+        );
+        $this->assertSame(1, $resolver());
+
+        $this->app->forgetScopedInstances();
+        $this->assertSame(2, $resolver());
     }
 
     public function testThrowsIfRootFieldHasNoResolver(): void

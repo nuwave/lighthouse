@@ -524,10 +524,7 @@ class TypeRegistry
         );
 
         if ($className !== null) {
-            $typeResolver = Container::getInstance()->make($className);
-            assert(is_object($typeResolver));
-
-            return \Closure::fromCallable([$typeResolver, '__invoke']);
+            return Utils::constructResolver($className, '__invoke');
         }
 
         return null;

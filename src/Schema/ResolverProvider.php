@@ -3,7 +3,6 @@
 namespace Nuwave\Lighthouse\Schema;
 
 use GraphQL\Executor\Executor;
-use Illuminate\Container\Container;
 use Illuminate\Support\Str;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Schema\AST\ASTHelper;
@@ -35,10 +34,7 @@ class ResolverProvider implements ProvidesResolver
             );
         }
 
-        $resolver = Container::getInstance()->make($resolverClass);
-        assert(is_object($resolver));
-
-        return \Closure::fromCallable([$resolver, '__invoke']);
+        return Utils::constructResolver($resolverClass, '__invoke');
     }
 
     /** @return class-string|null */
