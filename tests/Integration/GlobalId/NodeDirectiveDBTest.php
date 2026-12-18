@@ -4,6 +4,7 @@ namespace Tests\Integration\GlobalId;
 
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\GlobalId\GlobalId;
+use Nuwave\Lighthouse\GlobalId\NodeRegistry;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\DBTestCase;
 use Tests\Utils\Models\User;
@@ -69,6 +70,33 @@ final class NodeDirectiveDBTest extends DBTestCase
                 ],
             ],
         ]);
+    }
+
+    public function testResolveNodesWithSchemaOfAPreviousScope(): void
+    {
+        $this->schema .= /** @lang GraphQL */ <<<'GRAPHQL'
+        type User @node(resolver: "Tests\\Integration\\GlobalId\\NodeDirectiveDBTest@resolveNode") {
+            name: String!
+        }
+        GRAPHQL;
+
+        $globalId = $this->globalIdResolver->encode('User', self::TEST_TUPLES[1]['id']);
+        $query = /** @lang GraphQL */ <<<GRAPHQL
+        {
+            node(id: "{$globalId}") {
+                id
+            }
+        }
+        GRAPHQL;
+        $expected = ['data' => ['node' => ['id' => $globalId]]];
+
+        $this->graphQL($query)->assertExactJson($expected);
+
+        // Laravel Octane discards singletons resolved during a request, but the schema is kept when it is warmed
+        $this->app->forgetInstance(NodeRegistry::class);
+        $this->app->forgetScopedInstances();
+
+        $this->graphQL($query)->assertExactJson($expected);
     }
 
     public function testResolveNodesViaInterface(): void

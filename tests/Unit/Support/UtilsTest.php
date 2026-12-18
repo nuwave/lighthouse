@@ -2,15 +2,23 @@
 
 namespace Tests\Unit\Support;
 
+use Illuminate\Container\Container;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
+use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Support\Utils;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
+use Tests\Utils\BindsScopedService;
+use Tests\Utils\Queries\ScopedNumber;
+use Tests\Utils\ScopedService;
 
 final class UtilsTest extends TestCase
 {
+    use BindsScopedService;
+
     /** @dataProvider nameToEnumValueName */
     #[DataProvider('nameToEnumValueName')]
     public function testToEnumValueName(string $name, string $enumValueName): void
@@ -170,5 +178,69 @@ final class UtilsTest extends TestCase
             ['date' => $date],
             Utils::unserializeAllowing(serialize(['date' => $date]), []),
         );
+    }
+
+    public function testConstructResolverKeepsTheInstanceWithinAScope(): void
+    {
+        $this->bindScopedService();
+
+        $resolver = Utils::constructResolver(ScopedNumber::class, 'calls');
+        $this->assertSame(1, $resolver());
+        $this->assertSame(2, $resolver());
+
+        $this->app->forgetScopedInstances();
+        $this->assertSame(1, $resolver());
+        $this->assertSame(2, $resolver());
+    }
+
+    public function testConstructResolverUsesTheCurrentContainer(): void
+    {
+        $this->bindScopedService();
+
+        $resolver = Utils::constructResolver(ScopedNumber::class, '__invoke');
+        $this->assertSame(1, $resolver());
+
+        // Laravel Octane handles each request with a clone of the application
+        $sandbox = clone $this->app;
+        $sandbox->forgetScopedInstances();
+
+        try {
+            Container::setInstance($sandbox);
+            $this->assertSame(2, $resolver());
+        } finally {
+            Container::setInstance($this->app);
+        }
+    }
+
+    public function testConstructResolverUsesTheCurrentContainerWhenItSharesScopedInstances(): void
+    {
+        $this->bindScopedService();
+
+        $resolver = Utils::constructResolver(ScopedNumber::class, '__invoke');
+        $this->assertSame(1, $resolver());
+
+        // When the schema is built while a Laravel Octane worker starts, the first request clones the scoped instances too
+        $sandbox = clone $this->app;
+        $sandbox->instance(ScopedService::class, new ScopedService(42));
+
+        try {
+            Container::setInstance($sandbox);
+            $this->assertSame(42, $resolver());
+        } finally {
+            Container::setInstance($this->app);
+        }
+    }
+
+    public function testConstructResolverThrowsForMissingMethod(): void
+    {
+        $this->expectExceptionObject(new DefinitionException("Method 'nonExisting' does not exist on class 'Tests\\Utils\\Queries\\ScopedNumber'."));
+        Utils::constructResolver(ScopedNumber::class, 'nonExisting');
+    }
+
+    public function testConstructResolverThrowsForUnresolvableClass(): void
+    {
+        // ScopedService is not bound and requires a number
+        $this->expectException(BindingResolutionException::class);
+        Utils::constructResolver(ScopedNumber::class, '__invoke');
     }
 }

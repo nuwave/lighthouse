@@ -44,6 +44,7 @@ use Nuwave\Lighthouse\Schema\Source\SchemaStitcher;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
 use Nuwave\Lighthouse\Schema\Values\FieldValue;
 use Nuwave\Lighthouse\Support\AppVersion;
+use Nuwave\Lighthouse\Support\ContainerScope;
 use Nuwave\Lighthouse\Support\Contracts\CanStreamResponse;
 use Nuwave\Lighthouse\Support\Contracts\CreatesContext;
 use Nuwave\Lighthouse\Support\Contracts\CreatesResponse;
@@ -84,6 +85,7 @@ class LighthouseServiceProvider extends ServiceProvider
         $this->app->singleton(DirectiveLocator::class);
         $this->app->singleton(TypeRegistry::class);
         $this->app->singleton(ErrorPool::class);
+        $this->app->scoped(ContainerScope::class);
 
         $this->app->bind(CanStreamResponse::class, ResponseStream::class);
         $this->app->bind(CreatesContext::class, ContextFactory::class);

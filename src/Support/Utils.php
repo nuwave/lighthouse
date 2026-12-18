@@ -7,6 +7,7 @@ use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Filesystem\Filesystem;
 use Illuminate\Support\Str;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
+use Nuwave\Lighthouse\Support\Contracts\HoldsSchemaState;
 
 use function Safe\preg_match;
 use function Safe\preg_replace;
@@ -48,6 +49,10 @@ class Utils
     /**
      * Construct a closure that passes through the arguments.
      *
+     * The closure may outlive the container scope, such as a request or a queued job, when a long-running process keeps the schema.
+     * It uses one instance of the class per container and scope, so it does not hold on to services of a previous one.
+     * Classes that implement HoldsSchemaState are exempt and keep their instance.
+     *
      * @param  class-string  $className  this class is resolved through the container
      * @param  string  $methodName  the method that gets passed the arguments of the closure
      */
@@ -57,7 +62,36 @@ class Utils
             throw new DefinitionException("Method '{$methodName}' does not exist on class '{$className}'.");
         }
 
-        $resolver = Container::getInstance()->make($className);
+        $container = Container::getInstance();
+        $scope = $container->make(ContainerScope::class);
+        $resolver = static::makeResolver($container, $className, $methodName);
+
+        if (is_subclass_of($className, HoldsSchemaState::class)) {
+            return $resolver;
+        }
+
+        // Weak, so the schema does not keep the container of a finished request
+        $containerReference = \WeakReference::create($container);
+
+        return static function (mixed ...$args) use ($className, $methodName, &$containerReference, &$scope, &$resolver): mixed {
+            $container = Container::getInstance();
+            $currentScope = $container->make(ContainerScope::class);
+
+            // A cloned container shares the scoped instances that were resolved before
+            if ($currentScope !== $scope || $container !== $containerReference->get()) {
+                $resolver = static::makeResolver($container, $className, $methodName);
+                $scope = $currentScope;
+                $containerReference = \WeakReference::create($container);
+            }
+
+            return $resolver(...$args);
+        };
+    }
+
+    /** @param  class-string  $className */
+    protected static function makeResolver(Container $container, string $className, string $methodName): \Closure
+    {
+        $resolver = $container->make($className);
         assert(is_object($resolver));
 
         return \Closure::fromCallable([$resolver, $methodName]);

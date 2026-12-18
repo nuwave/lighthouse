@@ -52,6 +52,14 @@ The Rector rule below automatically picks the correct type for your PHP version.
 Lighthouse ships `RootResolverSignatureRector` to automatically fix root resolver signatures.
 See [Automated Code Refactoring with Rector](../testing/rector.md) for setup and full documentation.
 
+## Resolver instances
+
+Lighthouse resolves resolver classes through the service container, so you can inject dependencies into their constructor.
+It creates the instance while building the schema and reuses it whenever the field is resolved.
+
+A long-running process such as a queue worker or [Laravel Octane](https://laravel.com/docs/octane) can keep the schema for multiple jobs or requests.
+Lighthouse then creates a new instance for each of them, so you can safely inject [scoped](https://laravel.com/docs/container#binding-scoped) services.
+
 ## Complexity function signature
 
 The complexity function is used to calculate a query complexity score for a field.

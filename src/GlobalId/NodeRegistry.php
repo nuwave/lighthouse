@@ -7,11 +7,12 @@ use GraphQL\Type\Definition\Type;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
 use Nuwave\Lighthouse\Schema\TypeRegistry;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
+use Nuwave\Lighthouse\Support\Contracts\HoldsSchemaState;
 
 /**
  * @phpstan-type NodeResolverFn callable(mixed $id, \Nuwave\Lighthouse\Support\Contracts\GraphQLContext $context, \Nuwave\Lighthouse\Execution\ResolveInfo $resolveInfo): mixed
  */
-class NodeRegistry
+class NodeRegistry implements HoldsSchemaState
 {
     /**
      * A map from type names to resolver functions.

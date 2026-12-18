@@ -3,12 +3,16 @@
 namespace Tests\Unit\Schema\Directives;
 
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
+use Nuwave\Lighthouse\Schema\SchemaBuilder;
 use Tests\TestCase;
+use Tests\Utils\BindsScopedService;
 use Tests\Utils\Queries\FooBar;
 use Tests\Utils\Types\User\NonRootClassResolver;
 
 final class FieldDirectiveTest extends TestCase
 {
+    use BindsScopedService;
+
     public function testAssignsResolverFromCombinedDefinition(): void
     {
         $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
@@ -112,6 +116,32 @@ final class FieldDirectiveTest extends TestCase
                 'bar' => FooBar::CUSTOM_RESOLVE_RESULT,
             ],
         ]);
+    }
+
+    public function testResolverUsesScopedServicesOfTheCurrentScope(): void
+    {
+        $this->bindScopedService();
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            number: Int! @field(resolver: "ScopedNumber")
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            number
+        }
+        GRAPHQL;
+
+        $this->graphQL($query)->assertExactJson(['data' => ['number' => 1]]);
+        $schema = $this->app->make(SchemaBuilder::class)->schema();
+
+        // Simulates the next request or job in a long-running process that keeps the schema
+        $this->app->forgetScopedInstances();
+
+        $this->graphQL($query)->assertExactJson(['data' => ['number' => 2]]);
+        $this->assertSame($schema, $this->app->make(SchemaBuilder::class)->schema());
     }
 
     public function testThrowsAnErrorWhenNoClassFound(): void
