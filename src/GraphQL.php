@@ -9,6 +9,7 @@ use GraphQL\Executor\ExecutionResult;
 use GraphQL\GraphQL as GraphQLBase;
 use GraphQL\Language\AST\DocumentNode;
 use GraphQL\Language\Parser;
+use GraphQL\Language\Source;
 use GraphQL\Server\Helper as GraphQLHelper;
 use GraphQL\Server\OperationParams;
 use GraphQL\Server\RequestError;
@@ -142,7 +143,10 @@ class GraphQL
 
             $errors = $this->validateCacheableRules($cacheableValidationRules, $schema, $this->schemaBuilder->schemaHash(), $query, $queryHash);
             if ($errors !== []) {
-                return new ExecutionResult(null, $errors);
+                $result = new ExecutionResult(null, $errors);
+                static::attachSourceToErrors($result, $query);
+
+                return $result;
             }
         }
 
@@ -180,6 +184,8 @@ class GraphQL
         foreach ($this->errorPool->errors() as $error) {
             $result->errors[] = $error;
         }
+
+        static::attachSourceToErrors($result, $query);
 
         // Allow listeners to manipulate the result after each resolved query
         $this->eventDispatcher->dispatch(
@@ -282,12 +288,20 @@ class GraphQL
      */
     public function parse(string $query, string $hash): DocumentNode
     {
-        return $this->queryCache->isEnabled()
-            ? $this->queryCache->fromCacheOrParse(
-                $hash,
-                fn (): DocumentNode => $this->parseQuery($query),
-            )
-            : $this->parseQuery($query);
+        if (! $this->queryCache->isEnabled()) {
+            return $this->parseQuery($query);
+        }
+
+        $document = $this->queryCache->fromCacheOrParse(
+            $hash,
+            fn (): DocumentNode => $this->parseQuery($query),
+        );
+
+        if ($document->loc !== null) {
+            $document->loc->source ??= new Source($query);
+        }
+
+        return $document;
     }
 
     /**
@@ -374,6 +388,23 @@ class GraphQL
         BatchLoaderRegistry::forgetInstances();
         FieldValue::clear();
         $this->errorPool->clear();
+    }
+
+    /** Nodes from the query cache lack the source that error locations are computed from. */
+    protected static function attachSourceToErrors(ExecutionResult $result, DocumentNode $query): void
+    {
+        $source = $query->loc->source ?? null;
+        if ($source === null) {
+            return;
+        }
+
+        foreach ($result->errors as $error) {
+            foreach ($error->getNodes() ?? [] as $node) {
+                if ($node->loc !== null) {
+                    $node->loc->source ??= $source;
+                }
+            }
+        }
     }
 
     protected function parseQuery(string $query): DocumentNode

@@ -2,6 +2,7 @@
 
 namespace Tests\Integration;
 
+use GraphQL\Error\Error;
 use GraphQL\Language\Parser;
 use Illuminate\Cache\Events\CacheHit;
 use Illuminate\Cache\Events\CacheMissed;
@@ -179,6 +180,78 @@ final class QueryCacheTest extends TestCase
             ],
         ]);
         $filesystem->assertExists($expectedFilePath);
+    }
+
+    /** @dataProvider modes */
+    #[DataProvider('modes')]
+    public function testValidationErrorsFromCachedQueryHaveLocations(string $mode): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        query ($unused: Int) {
+            foo
+        }
+        GRAPHQL;
+
+        $expectedLocations = [
+            [
+                'line' => 1,
+                'column' => 8,
+            ],
+        ];
+
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+    }
+
+    /** @dataProvider modes */
+    #[DataProvider('modes')]
+    public function testExecutionErrorsFromCachedQueryHaveLocations(string $mode): void
+    {
+        $filesystem = Storage::fake();
+
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.query_cache.enable', true);
+        $config->set('lighthouse.query_cache.mode', $mode);
+        $config->set('lighthouse.query_cache.opcache_path', $filesystem->path(''));
+
+        $this->mockResolver(static fn () => throw new Error('foo'));
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo: Int @mock
+        }
+        GRAPHQL;
+
+        $query = /** @lang GraphQL */ <<<'GRAPHQL'
+        {
+            foo
+        }
+        GRAPHQL;
+
+        $expectedLocations = [
+            [
+                'line' => 2,
+                'column' => 5,
+            ],
+        ];
+
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+        $this->graphQL($query)->assertJsonPath('errors.0.locations', $expectedLocations);
+    }
+
+    /** @return iterable<array{string}> */
+    public static function modes(): iterable
+    {
+        yield ['store'];
+        yield ['opcache'];
+        yield ['hybrid'];
     }
 
     /** @dataProvider opcacheModes */
