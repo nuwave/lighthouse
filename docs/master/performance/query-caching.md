@@ -7,6 +7,9 @@ In order to speed up GraphQL query parsing, the parsed queries can be stored in 
 Query caching is enabled by default.
 You can disable it by setting `query_cache.enable` to `false` in `config/lighthouse.php`.
 
+The cache holds the query string next to the parsed query, so errors of cached queries keep their `locations`.
+This requires a version of `webonyx/graphql-php` that restores the source in `AST::fromArray()`.
+
 You can control how query caching works through the option `query_cache.mode` in `config/lighthouse.php`.
 Make sure to [clear the query cache](#cache-invalidation) when changing the mode.
 

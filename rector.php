@@ -30,6 +30,7 @@ return RectorConfig::configure()
         Rector\PHPUnit\CodeQuality\Rector\MethodCall\AssertEmptyNullableObjectToAssertInstanceofRector::class, // Makes assertions more brittle
         Rector\Php71\Rector\FuncCall\RemoveExtraParametersRector::class => [
             __DIR__ . '/src/Testing/TestResponseMixin.php', // mixins are weird
+            __DIR__ . '/src/Cache/QueryCache.php', // TODO remove after requiring webonyx/graphql-php with the source parameter of AST::fromArray()
         ],
         Rector\TypeDeclaration\Rector\FunctionLike\AddReturnTypeDeclarationFromYieldsRector::class, // iterable is fine
     ])

@@ -3,6 +3,7 @@
 namespace Nuwave\Lighthouse\Cache;
 
 use GraphQL\Language\AST\DocumentNode;
+use GraphQL\Language\Source;
 use GraphQL\Utils\AST;
 use Illuminate\Config\Repository as ConfigRepository;
 use Illuminate\Container\Container;
@@ -82,22 +83,22 @@ class QueryCache
     protected function fromStoreOrParse(string $hash, \Closure $parse): DocumentNode
     {
         $store = $this->makeCacheStore();
-        // v2 holds arrays, which survive cache.serializable_classes and never run as code
+        // Arrays survive cache.serializable_classes and never run as code
         // Old workers still read DocumentNode or PHP code from v1
-        $key = "lighthouse:query:v2:{$hash}";
+        $key = "lighthouse:query:v3:{$hash}";
 
-        $astArray = $store->get(key: $key);
-        if (is_array($astArray)
-            && ($this->mode !== 'hybrid' || static::holdsOnlyPlainValues($astArray))
+        $cached = $store->get(key: $key);
+        if (is_array($cached)
+            && ($this->mode !== 'hybrid' || static::holdsOnlyPlainValues($cached))
         ) {
-            $astInstance = AST::fromArray($astArray);
-            assert($astInstance instanceof DocumentNode, 'The cached AST array is expected to convert to a DocumentNode.');
-
-            return $astInstance;
+            $query = static::fromCacheableArray($cached);
+            if ($query !== null) {
+                return $query;
+            }
         }
 
         $query = $parse();
-        $store->put(key: $key, value: $query->toArray(), ttl: $this->ttl);
+        $store->put(key: $key, value: static::toCacheableArray($query), ttl: $this->ttl);
 
         return $query;
     }
@@ -155,7 +156,7 @@ class QueryCache
     public static function opcacheFileContents(DocumentNode $query): string
     {
         $queryArrayString = var_export(
-            value: $query->toArray(),
+            value: static::toCacheableArray($query),
             return: true,
         );
 
@@ -164,13 +165,52 @@ class QueryCache
 
     protected function requireOPcacheFile(string $path): ?DocumentNode
     {
-        $astArray = Utils::requireArrayOrForget($this->filesystem, $path);
-        if ($astArray === null) {
+        $cached = Utils::requireArrayOrForget($this->filesystem, $path);
+        if ($cached === null) {
             return null;
         }
 
-        $astInstance = AST::fromArray($astArray);
-        assert($astInstance instanceof DocumentNode, 'The AST array is expected to convert to a DocumentNode.');
+        return static::fromCacheableArray($cached);
+    }
+
+    /**
+     * Errors need the source of their nodes to compute their locations.
+     *
+     * @return array{ast: array<string, mixed>, query: string|null}
+     */
+    protected static function toCacheableArray(DocumentNode $query): array
+    {
+        return [
+            'ast' => $query->toArray(),
+            'query' => $query->loc->source->body ?? null,
+        ];
+    }
+
+    /**
+     * Returns null for arrays in the format of older versions.
+     *
+     * @param  array<mixed>  $cached
+     */
+    protected static function fromCacheableArray(array $cached): ?DocumentNode
+    {
+        $astArray = $cached['ast'] ?? null;
+        if (! is_array($astArray)) {
+            return null;
+        }
+
+        $queryString = $cached['query'] ?? null;
+        $source = is_string($queryString)
+            ? new Source($queryString)
+            : null;
+
+        // TODO remove ignore after requiring webonyx/graphql-php with the source parameter of AST::fromArray()
+        $astInstance = AST::fromArray($astArray, $source); // @phpstan-ignore arguments.count
+        assert($astInstance instanceof DocumentNode, 'The cached AST array is expected to convert to a DocumentNode.');
+
+        // Keeps the query when hybrid mode writes this document to a file
+        if ($astInstance->loc !== null) {
+            $astInstance->loc->source ??= $source;
+        }
 
         return $astInstance;
     }
@@ -186,7 +226,8 @@ class QueryCache
             throw new \InvalidArgumentException("Expected the query hash to be 64 lowercase hex characters, got: {$hash}.");
         }
 
-        return $this->opcacheFilePathUnchecked($hash);
+        // The wildcard of clear() also matches files without version
+        return $this->opcacheFilePathUnchecked("v3-{$hash}");
     }
 
     protected function opcacheFilePathUnchecked(string $hashOrWildcard): string
