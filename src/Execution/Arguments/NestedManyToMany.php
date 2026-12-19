@@ -4,6 +4,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Support\Arr;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
 class NestedManyToMany implements ArgResolver
@@ -58,10 +59,13 @@ class NestedManyToMany implements ArgResolver
         }
 
         if ($args->has('delete')) {
-            $ids = $args->arguments['delete']->toPlain();
+            $related = $relation->getRelated();
+            $ids = ModelKey::filterValid($related, (array) $args->arguments['delete']->toPlain());
 
-            $relation->detach($ids);
-            $relation->getRelated()::destroy($ids);
+            if ($ids !== []) {
+                $relation->detach($ids);
+                $related::destroy($ids);
+            }
         }
 
         if ($args->has('connect')) {
@@ -71,9 +75,14 @@ class NestedManyToMany implements ArgResolver
         }
 
         if ($args->has('disconnect')) {
-            $relation->detach(
-                $args->arguments['disconnect']->toPlain(),
+            $ids = ModelKey::filterValid(
+                $relation->getRelated(),
+                (array) $args->arguments['disconnect']->toPlain(),
             );
+
+            if ($ids !== []) {
+                $relation->detach($ids);
+            }
         }
     }
 

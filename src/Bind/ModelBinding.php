@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\MultipleRecordsFoundException;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection as IlluminateCollection;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 
 class ModelBinding
 {
@@ -18,10 +19,17 @@ class ModelBinding
      */
     public function __invoke(int|string|array $value, BindDefinition $definition): Model|EloquentCollection|null
     {
-        $binding = $definition->class::query()
-            ->with($definition->with)
-            ->whereIn($definition->column, Arr::wrap($value))
-            ->get();
+        $query = $definition->class::query()->with($definition->with);
+        $model = $query->getModel();
+        $values = Arr::wrap($value);
+
+        if (ModelKey::isPrimaryKeyColumn($model, $definition->column)) {
+            $values = ModelKey::filterValid($model, $values);
+        }
+
+        $binding = $values === []
+            ? $model->newCollection()
+            : $query->whereIn($definition->column, $values)->get();
 
         if (is_array($value)) {
             return $this->modelCollection($binding, IlluminateCollection::make($value), $definition);

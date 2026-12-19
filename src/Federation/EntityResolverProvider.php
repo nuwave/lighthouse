@@ -12,6 +12,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Federation\Directives\KeyDirective;
 use Nuwave\Lighthouse\GlobalId\GlobalId;
 use Nuwave\Lighthouse\GlobalId\GlobalIdDirective;
@@ -211,12 +212,21 @@ class EntityResolverProvider
 
             $subSelection = $field->selectionSet;
             if ($subSelection === null) {
-                $builder->where(
-                    $fieldName,
-                    $this->hasFieldWithDirective($definition, $fieldName, GlobalIdDirective::NAME)
-                        ? $this->globalId->decodeID($value)
-                        : $value,
-                );
+                $resolvedValue = $this->hasFieldWithDirective($definition, $fieldName, GlobalIdDirective::NAME)
+                    ? $this->globalId->decodeID($value)
+                    : $value;
+
+                if (
+                    $resolvedValue !== null
+                    && ModelKey::isPrimaryKeyColumn($builder->getModel(), $fieldName)
+                    && ! ModelKey::isValid($builder->getModel(), $resolvedValue)
+                ) {
+                    $builder->whereKey([]);
+
+                    return;
+                }
+
+                $builder->where($fieldName, $resolvedValue);
 
                 return;
             }

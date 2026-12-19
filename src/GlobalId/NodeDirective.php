@@ -9,6 +9,7 @@ use GraphQL\Language\Parser;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Database\Eloquent\Model;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Schema\AST\ASTHelper;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\Directives\BaseDirective;
@@ -61,7 +62,7 @@ GRAPHQL;
             $resolver = $this->getResolverFromArgument('resolver');
         } else {
             $modelClass = $this->getModelClass();
-            $resolver = static fn (int|string $id): ?Model => $modelClass::find($id);
+            $resolver = static fn (int|string $id): ?Model => ModelKey::isValid(new $modelClass(), $id) ? $modelClass::find($id) : null;
         }
 
         $this->nodeRegistry->registerNode(

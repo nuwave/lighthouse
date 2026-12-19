@@ -17,6 +17,7 @@ use Nuwave\Lighthouse\Exceptions\ClientSafeModelNotFoundException;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\Resolved;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Schema\Directives\BaseDirective;
 use Nuwave\Lighthouse\Schema\RootType;
@@ -214,8 +215,8 @@ GRAPHQL;
                 assert($enhancedBuilder instanceof EloquentBuilder);
 
                 $modelOrModels = $this->directiveArgValue('findOrFail', true)
-                    ? $enhancedBuilder->findOrFail($findValue)
-                    : $enhancedBuilder->find($findValue);
+                    ? ModelKey::findOrFail($enhancedBuilder, $findValue)
+                    : ModelKey::find($enhancedBuilder, $findValue);
             } catch (ModelNotFoundException $modelNotFoundException) {
                 throw ClientSafeModelNotFoundException::fromLaravel($modelNotFoundException);
             }

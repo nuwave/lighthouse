@@ -4,6 +4,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use GraphQL\Error\Error;
 use Illuminate\Support\Arr;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 use Nuwave\Lighthouse\Support\Contracts\PreSaveArgumentsAware;
 
@@ -33,7 +34,7 @@ class UpdateModel implements ArgResolver, PreSaveArgumentsAware
             ?? throw new Error(self::MISSING_PRIMARY_KEY_FOR_UPDATE);
         assert($id instanceof Argument);
 
-        $model = $model->newQuery()->findOrFail($id->value);
+        $model = ModelKey::findOrFail($model->newQuery(), $id->value);
 
         return ($this->previous)($model, $args);
     }
