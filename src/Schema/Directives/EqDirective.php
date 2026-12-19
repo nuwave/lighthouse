@@ -11,6 +11,7 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
 use Laravel\Scout\Builder as ScoutBuilder;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Schema\AST\DocumentAST;
 use Nuwave\Lighthouse\Scout\ScoutBuilderDirective;
 use Nuwave\Lighthouse\Support\Contracts\ArgBuilderDirective;
@@ -51,10 +52,18 @@ GRAPHQL;
 
     public function handleBuilder(QueryBuilder|EloquentBuilder|Relation $builder, $value): QueryBuilder|EloquentBuilder|Relation
     {
-        return $builder->where(
-            $this->directiveArgValue('key', $this->nodeName()),
-            $value,
-        );
+        $key = $this->directiveArgValue('key', $this->nodeName());
+
+        if (
+            $builder instanceof EloquentBuilder
+            && $value !== null
+            && ModelKey::isPrimaryKeyColumn($builder->getModel(), $key)
+            && ! ModelKey::isValid($builder->getModel(), $value)
+        ) {
+            return $builder->whereKey([]);
+        }
+
+        return $builder->where($key, $value);
     }
 
     public function handleScoutBuilder(ScoutBuilder $builder, mixed $value): ScoutBuilder

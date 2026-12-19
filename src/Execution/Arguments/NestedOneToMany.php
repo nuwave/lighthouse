@@ -4,6 +4,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
 class NestedOneToMany implements ArgResolver
@@ -46,24 +47,18 @@ class NestedOneToMany implements ArgResolver
         }
 
         if ($args->has('connect')) {
-            $children = $relation
-                ->make()
-                ->whereIn(
-                    $relation->make()->getKeyName(),
-                    $args->arguments['connect']->value,
-                )
-                ->get();
+            $children = ModelKey::whereKey(
+                $relation->make()->newQuery(),
+                $args->arguments['connect']->value,
+            )->get();
             $relation->saveMany($children);
         }
 
         if ($args->has('disconnect')) {
-            $children = $relation
-                ->make()
-                ->whereIn(
-                    $relation->make()->getKeyName(),
-                    $args->arguments['disconnect']->value,
-                )
-                ->get();
+            $children = ModelKey::whereKey(
+                $relation->make()->newQuery(),
+                $args->arguments['disconnect']->value,
+            )->get();
             foreach ($children as $child) {
                 $child->setAttribute($relation->getForeignKeyName(), null);
                 $child->save();
@@ -71,7 +66,8 @@ class NestedOneToMany implements ArgResolver
         }
 
         if ($args->has('delete')) {
-            $relation->getRelated()::destroy(
+            ModelKey::destroy(
+                $relation->getRelated(),
                 $args->arguments['delete']->toPlain(),
             );
         }

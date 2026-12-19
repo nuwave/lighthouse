@@ -5,6 +5,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 use GraphQL\Error\Error;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
 class NestedBelongsTo implements ArgResolver
@@ -62,10 +63,12 @@ class NestedBelongsTo implements ArgResolver
 
     public static function assertConnectable(Model $related, string $qualifiedKey, mixed $id): void
     {
-        $exists = $related->newQuery()
-            ->useWritePdo()
-            ->where($qualifiedKey, $id)
-            ->exists();
+        $exists = ModelKey::isPrimaryKeyColumn($related, $qualifiedKey) && ! ModelKey::isValid($related, $id)
+            ? false
+            : $related->newQuery()
+                ->useWritePdo()
+                ->where($qualifiedKey, $id)
+                ->exists();
         if (! $exists) {
             throw new Error('Cannot connect non-existing ' . class_basename($related) . " {$id}.");
         }

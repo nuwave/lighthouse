@@ -5,6 +5,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 use GraphQL\Error\Error;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 
 class NestedOneToOne implements ArgResolver
@@ -65,7 +66,8 @@ class NestedOneToOne implements ArgResolver
         }
 
         if ($args->has('delete')) {
-            $relation->getRelated()::destroy(
+            ModelKey::destroy(
+                $relation->getRelated(),
                 $args->arguments['delete']->toPlain(),
             );
         }

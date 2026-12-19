@@ -4,6 +4,7 @@ namespace Nuwave\Lighthouse\Execution\Arguments;
 
 use GraphQL\Error\Error;
 use Illuminate\Database\Eloquent\Model;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Support\Contracts\ArgResolver;
 use Nuwave\Lighthouse\Support\Contracts\PreSaveArgumentsAware;
 
@@ -40,7 +41,17 @@ class UpsertModel implements ArgResolver, PreSaveArgumentsAware
             $identifyingColumns = $this->identifyingColumnValues($args, $this->identifyingColumns)
                 ?? throw new Error(self::MISSING_IDENTIFYING_COLUMNS_FOR_UPSERT);
 
-            $existingModel = $model->newQuery()->firstWhere($identifyingColumns);
+            $hasInvalidKey = false;
+            foreach ($identifyingColumns as $column => $value) {
+                if (ModelKey::isPrimaryKeyColumn($model, $column) && ! ModelKey::isValid($model, $value)) {
+                    $hasInvalidKey = true;
+                    break;
+                }
+            }
+
+            $existingModel = $hasInvalidKey
+                ? null
+                : $model->newQuery()->firstWhere($identifyingColumns);
 
             if ($existingModel !== null) {
                 $model = $existingModel;
@@ -50,7 +61,7 @@ class UpsertModel implements ArgResolver, PreSaveArgumentsAware
         if ($existingModel === null) {
             $id = $this->retrieveID($model, $args);
             if ($id) {
-                $existingModel = $model->newQuery()->find($id);
+                $existingModel = ModelKey::find($model->newQuery(), $id);
                 if ($existingModel !== null) {
                     $model = $existingModel;
                 }

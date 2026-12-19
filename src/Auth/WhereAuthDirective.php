@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\Schema\Directives\BaseDirective;
 use Nuwave\Lighthouse\Support\Contracts\FieldBuilderDirective;
 use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
@@ -46,7 +47,7 @@ GRAPHQL;
             $this->directiveArgValue('relation'),
             function (EloquentBuilder $query): void {
                 $guards = $this->directiveArgValue('guards', AuthServiceProvider::guards());
-                $query->whereKey($this->authenticatedUserID($guards));
+                ModelKey::whereKey($query, $this->authenticatedUserID($guards));
             },
         );
     }

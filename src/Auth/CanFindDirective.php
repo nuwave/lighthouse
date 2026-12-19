@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Arr;
 use Nuwave\Lighthouse\Exceptions\ClientSafeModelNotFoundException;
 use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Execution\Utils\ModelKey;
 use Nuwave\Lighthouse\SoftDeletes\ForceDeleteDirective;
 use Nuwave\Lighthouse\SoftDeletes\RestoreDirective;
 use Nuwave\Lighthouse\SoftDeletes\TrashedDirective;
@@ -113,8 +114,8 @@ GRAPHQL;
             assert($enhancedBuilder instanceof EloquentBuilder);
 
             $modelOrModels = $this->directiveArgValue('findOrFail', true)
-                ? $enhancedBuilder->findOrFail($findValue)
-                : $enhancedBuilder->find($findValue);
+                ? ModelKey::findOrFail($enhancedBuilder, $findValue)
+                : ModelKey::find($enhancedBuilder, $findValue);
         } catch (ModelNotFoundException $modelNotFoundException) {
             throw ClientSafeModelNotFoundException::fromLaravel($modelNotFoundException);
         }
