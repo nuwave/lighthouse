@@ -98,6 +98,32 @@ abstract class DateScalarTestBase extends TestCase
         $this->assertTrue($parsed->isValid());
     }
 
+    /** @dataProvider nonexistentDates */
+    #[DataProvider('nonexistentDates')]
+    public function testThrowsIfParseValueNonexistentDate(string $date): void
+    {
+        $this->expectException(Error::class);
+        $this->scalarInstance()->parseValue($date);
+    }
+
+    /** @dataProvider nonexistentDates */
+    #[DataProvider('nonexistentDates')]
+    public function testThrowsIfParseLiteralNonexistentDate(string $date): void
+    {
+        $this->expectException(Error::class);
+        $this->scalarInstance()->parseLiteral(
+            new StringValueNode(['value' => $date]),
+        );
+    }
+
+    /** @dataProvider nonexistentDates */
+    #[DataProvider('nonexistentDates')]
+    public function testThrowsIfSerializingNonexistentDate(string $date): void
+    {
+        $this->expectException(InvariantViolation::class);
+        $this->scalarInstance()->serialize($date);
+    }
+
     public function testThrowsIfParseLiteralNonString(): void
     {
         $this->expectException(Error::class);
@@ -142,6 +168,13 @@ abstract class DateScalarTestBase extends TestCase
 
         $this->assertSame($canonical, $result);
     }
+
+    /**
+     * Well-formed dates that do not exist, PHP would roll them over into a different date.
+     *
+     * @return iterable<array{string}>
+     */
+    abstract public static function nonexistentDates(): iterable;
 
     /** The specific instance under test. */
     abstract protected function scalarInstance(): DateScalar;

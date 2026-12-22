@@ -43,7 +43,7 @@ abstract class DateScalar extends ScalarType
         $value = $valueNode->value;
 
         try {
-            return $this->parse($value);
+            return $this->parseStrictly($value);
         } catch (\Exception $exception) {
             throw new Error($exception->getMessage(), $valueNode);
         }
@@ -72,10 +72,29 @@ abstract class DateScalar extends ScalarType
                 throw new $exceptionClass('Query error: Can only parse strings.');
             }
 
-            return $this->parse($value);
+            return $this->parseStrictly($value);
         } catch (\Exception $exception) {
             throw new $exceptionClass($exception->getMessage());
         }
+    }
+
+    /**
+     * Parse the given value, rejecting dates that PHP would silently roll over.
+     *
+     * For example, `2024-02-30` would otherwise be accepted as `2024-03-01`.
+     */
+    protected function parseStrictly(string $value): IlluminateCarbon
+    {
+        $parsed = $this->parse($value);
+
+        $lastErrors = IlluminateCarbon::getLastErrors();
+        if (is_array($lastErrors) && ($lastErrors['warning_count'] > 0 || $lastErrors['error_count'] > 0)) {
+            $messages = array_merge($lastErrors['warnings'], $lastErrors['errors']);
+
+            throw new \InvalidArgumentException(implode(' ', $messages));
+        }
+
+        return $parsed;
     }
 
     /** Serialize the Carbon instance. */
