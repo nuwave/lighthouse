@@ -26,6 +26,14 @@ abstract class DateScalar extends ScalarType
     /** Parse an externally provided variable value into a Carbon instance. */
     public function parseValue(mixed $value): IlluminateCarbon
     {
+        if (is_string($value)) {
+            try {
+                return $this->parseStrictly($value);
+            } catch (\Exception $exception) {
+                throw new Error($exception->getMessage());
+            }
+        }
+
         return $this->tryParsingDate($value, Error::class);
     }
 
@@ -72,7 +80,7 @@ abstract class DateScalar extends ScalarType
                 throw new $exceptionClass('Query error: Can only parse strings.');
             }
 
-            return $this->parseStrictly($value);
+            return $this->parse($value);
         } catch (\Exception $exception) {
             throw new $exceptionClass($exception->getMessage());
         }

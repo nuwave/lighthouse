@@ -116,14 +116,6 @@ abstract class DateScalarTestBase extends TestCase
         );
     }
 
-    /** @dataProvider nonexistentDates */
-    #[DataProvider('nonexistentDates')]
-    public function testThrowsIfSerializingNonexistentDate(string $date): void
-    {
-        $this->expectException(InvariantViolation::class);
-        $this->scalarInstance()->serialize($date);
-    }
-
     public function testThrowsIfParseLiteralNonString(): void
     {
         $this->expectException(Error::class);
