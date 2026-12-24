@@ -3127,6 +3127,8 @@ It can be queried like this:
 }
 ```
 
+> When querying the database, a `page` less than `1` returns the first page instead of an error, just like in Laravel.
+
 ### Pagination type
 
 The `type` of pagination defaults to `PAGINATOR`.
