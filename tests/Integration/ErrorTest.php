@@ -203,6 +203,32 @@ final class ErrorTest extends TestCase
             ->assertGraphQLErrorMessage('Field TestInput.integer of required type Int! was not provided.');
     }
 
+    public function testReportsSchemaBuildFailureForEachBatchedOperation(): void
+    {
+        $config = $this->app->make(ConfigRepository::class);
+        $config->set('lighthouse.debug', DebugFlag::INCLUDE_DEBUG_MESSAGE);
+
+        $this->mockResolverExpects($this->never());
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(input: String @nest): Int @mock
+        }
+        GRAPHQL;
+
+        $operation = [
+            'query' => /** @lang GraphQL */ <<<'GRAPHQL'
+            {
+                foo
+            }
+            GRAPHQL,
+        ];
+        $message = 'The @nest directive must be used on input object types, got String on Query.foo:input.';
+
+        $this->postGraphQL([$operation, $operation])
+            ->assertJsonPath('0.errors.0.extensions.debugMessage', $message)
+            ->assertJsonPath('1.errors.0.extensions.debugMessage', $message);
+    }
+
     public function testSplitsErrorsForMultipleOperations(): void
     {
         $config = $this->app->make(ConfigRepository::class);
