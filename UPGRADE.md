@@ -70,6 +70,13 @@ The Artisan command `lighthouse:clear-cache` was renamed to `lighthouse:clear-sc
 Delete `_lighthouse_ide_helper.php` and remove `vendor/nuwave/lighthouse/_ide_helper.php` from `stubFiles` in your `phpstan.neon`.
 [Larastan](https://github.com/larastan/larastan) recognizes the `TestResponse` mixin methods without them.
 
+### Remove redundant `@rename` directives
+
+When `attribute` matched the name of a field argument or input field, Lighthouse silently dropped its value.
+Lighthouse now rejects that schema until you remove the redundant directive.
+For example, change `currency: String @rename(attribute: "currency")` to `currency: String`.
+If you cache the schema, rebuild it with `php artisan lighthouse:cache`.
+
 ## v5 to v6
 
 ### `messages` on `@rules` and `@rulesForArray`

@@ -3403,6 +3403,9 @@ input UserInput {
 }
 ```
 
+If `attribute` matches the name of a field argument or input field, omit `@rename`.
+Lighthouse rejects such redundant directives when building the schema.
+
 ## @restore
 
 ```graphql
