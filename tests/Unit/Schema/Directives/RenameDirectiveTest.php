@@ -78,6 +78,17 @@ final class RenameDirectiveTest extends TestCase
         GRAPHQL);
     }
 
+    public function testThrowsWhenRenameAttributeMatchesArgumentName(): void
+    {
+        $this->expectExceptionObject(new DefinitionException('Remove @rename from Query.foo:label because it maps the name to itself.'));
+
+        $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(label: String @rename(attribute: "label")): Boolean
+        }
+        GRAPHQL);
+    }
+
     public function testRenameListOfInputs(): void
     {
         $this->mockResolver()
@@ -111,6 +122,21 @@ final class RenameDirectiveTest extends TestCase
                     }
                 ]
             )
+        }
+        GRAPHQL);
+    }
+
+    public function testThrowsWhenRenameAttributeMatchesInputFieldName(): void
+    {
+        $this->expectExceptionObject(new DefinitionException('Remove @rename from FooInput.label because it maps the name to itself.'));
+
+        $this->buildSchema(/** @lang GraphQL */ <<<'GRAPHQL'
+        type Query {
+            foo(input: FooInput): Boolean
+        }
+
+        input FooInput {
+            label: String @rename(attribute: "label")
         }
         GRAPHQL);
     }
