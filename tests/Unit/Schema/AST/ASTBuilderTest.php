@@ -9,7 +9,9 @@ use GraphQL\Language\AST\NodeKind;
 use GraphQL\Language\AST\ObjectTypeDefinitionNode;
 use GraphQL\Language\AST\ScalarTypeDefinitionNode;
 use GraphQL\Language\AST\UnionTypeDefinitionNode;
+use Illuminate\Contracts\Events\Dispatcher as EventsDispatcher;
 use Illuminate\Support\Collection;
+use Nuwave\Lighthouse\Events\ManipulateAST;
 use Nuwave\Lighthouse\Exceptions\DefinitionException;
 use Nuwave\Lighthouse\Schema\AST\ASTBuilder;
 use Nuwave\Lighthouse\Schema\AST\ASTHelper;
@@ -475,6 +477,45 @@ final class ASTBuilderTest extends TestCase
 
         $this->expectExceptionObject(new DefinitionException('The type extension Foo of kind ' . NodeKind::INTERFACE_TYPE_EXTENSION . ' can not extend a definition of kind ' . NodeKind::OBJECT_TYPE_DEFINITION . '.'));
         $this->astBuilder->documentAST();
+    }
+
+    public function testRebuildsAfterFailedTypeExtension(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        extend type Foo {
+            bar: ID
+        }
+        GRAPHQL;
+
+        try {
+            $this->astBuilder->build();
+            $this->fail('Expected the missing base type to abort the build.');
+        } catch (DefinitionException $exception) {
+            $this->assertStringContainsString('Could not find a base definition Foo', $exception->getMessage());
+        }
+
+        $this->schema = self::PLACEHOLDER_QUERY;
+        $documentAST = $this->astBuilder->documentAST();
+
+        $this->assertArrayHasKey(RootType::QUERY, $documentAST->types);
+        $this->assertSame($documentAST, $this->astBuilder->documentAST());
+    }
+
+    public function testKeepsTheLastCompleteDocumentWhenARebuildFails(): void
+    {
+        $original = $this->astBuilder->documentAST();
+        $failure = new \TypeError('Failed to manipulate the AST.');
+        $dispatcher = $this->app->make(EventsDispatcher::class);
+        $dispatcher->listen(ManipulateAST::class, static fn () => throw $failure);
+
+        try {
+            $this->astBuilder->build();
+            $this->fail('Expected the listener to abort the rebuild.');
+        } catch (\TypeError $exception) {
+            $this->assertSame($failure, $exception);
+        }
+
+        $this->assertSame($original, $this->astBuilder->documentAST());
     }
 
     public function testMergeTypeExtensionInterfaces(): void
