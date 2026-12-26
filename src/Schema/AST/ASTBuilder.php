@@ -66,6 +66,8 @@ class ASTBuilder
             new BuildSchemaString($schemaString),
         );
 
+        // Manipulators may call documentAST() while the schema is being built.
+        $previousDocumentAST = $this->documentAST ?? null;
         $this->documentAST = DocumentAST::fromSource(
             implode(
                 PHP_EOL,
@@ -73,18 +75,28 @@ class ASTBuilder
             ),
         );
 
-        // Apply transformations from directives
-        $this->applyTypeDefinitionManipulators();
-        $this->applyTypeExtensionManipulators();
-        $this->applyFieldManipulators();
-        $this->applyArgManipulators();
-        $this->applyInputFieldManipulators();
+        try {
+            // Apply transformations from directives
+            $this->applyTypeDefinitionManipulators();
+            $this->applyTypeExtensionManipulators();
+            $this->applyFieldManipulators();
+            $this->applyArgManipulators();
+            $this->applyInputFieldManipulators();
 
-        // Listeners may manipulate the DocumentAST that is passed by reference into the ManipulateAST event.
-        // This can be useful for extensions that want to programmatically change the schema.
-        $this->eventsDispatcher->dispatch(
-            new ManipulateAST($this->documentAST),
-        );
+            // Listeners may manipulate the DocumentAST that is passed by reference into the ManipulateAST event.
+            // This can be useful for extensions that want to programmatically change the schema.
+            $this->eventsDispatcher->dispatch(
+                new ManipulateAST($this->documentAST),
+            );
+        } catch (\Throwable $throwable) {
+            if ($previousDocumentAST === null) {
+                unset($this->documentAST);
+            } else {
+                $this->documentAST = $previousDocumentAST;
+            }
+
+            throw $throwable;
+        }
 
         return $this->documentAST;
     }
