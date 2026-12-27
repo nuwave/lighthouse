@@ -3,10 +3,12 @@
 namespace Tests\Integration\Execution\DataLoader;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Nuwave\Lighthouse\Execution\ModelsLoader\PaginatedModelsLoader;
 use Nuwave\Lighthouse\Pagination\PaginationArgs;
 use Nuwave\Lighthouse\Pagination\PaginationType;
 use Tests\DBTestCase;
+use Tests\Utils\Models\Image;
 use Tests\Utils\Models\Post;
 use Tests\Utils\Models\Tag;
 use Tests\Utils\Models\Task;
@@ -187,6 +189,84 @@ final class PaginatedRelationLoaderTest extends DBTestCase
         $firstTask = $tasks[0];
         $this->assertInstanceOf(Task::class, $firstTask);
         $this->assertCount($first, $firstTask->tags);
+    }
+
+    public function testAutomaticallyEagerLoadsRelationsOfPaginatedModels(): void
+    {
+        if (! method_exists(Model::class, 'automaticallyEagerLoadRelationships')) { // @phpstan-ignore function.alreadyNarrowedType (depends on the Laravel version)
+            $this->markTestSkipped('Requires automatic eager loading, which was added in Laravel 12.8.');
+        }
+
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type Image {
+            id: ID!
+        }
+
+        type Task {
+            id: ID!
+            image: Image
+        }
+
+        type User {
+            tasks: [Task!]! @hasMany(type: PAGINATOR)
+        }
+
+        type Query {
+            users: [User!]! @all
+        }
+        GRAPHQL;
+
+        $users = factory(User::class, 2)->create();
+        $expectedUsers = $users
+            ->map(static function (User $user): array {
+                $tasks = factory(Task::class, 2)->make();
+                $user->tasks()->saveMany($tasks);
+
+                return [
+                    'tasks' => [
+                        'data' => $tasks
+                            ->map(static function (Task $task): array {
+                                $image = factory(Image::class)->make();
+                                $task->image()->save($image);
+
+                                return [
+                                    'id' => (string) $task->id,
+                                    'image' => [
+                                        'id' => (string) $image->id,
+                                    ],
+                                ];
+                            })
+                            ->all(),
+                    ],
+                ];
+            })
+            ->all();
+
+        Model::automaticallyEagerLoadRelationships();
+        try {
+            $this->assertQueryCountMatches(4, function () use ($expectedUsers): void {
+                $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+                {
+                    users {
+                        tasks(first: 2) {
+                            data {
+                                id
+                                image {
+                                    id
+                                }
+                            }
+                        }
+                    }
+                }
+                GRAPHQL)->assertExactJson([
+                    'data' => [
+                        'users' => $expectedUsers,
+                    ],
+                ]);
+            });
+        } finally {
+            Model::automaticallyEagerLoadRelationships(false);
+        }
     }
 
     private function makePaginationArgs(int $first): PaginationArgs

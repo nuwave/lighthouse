@@ -33,6 +33,7 @@ class PaginatedModelsLoader implements ModelsLoader
         $this->loadDefaultWith($relatedModels);
         $this->associateRelationModels($parents, $relatedModels);
         $this->convertRelationToPaginator($parents);
+        $this->autoloadRelationsWithinRelatedModels($relatedModels);
     }
 
     public function extract(Model $model): mixed
@@ -186,6 +187,32 @@ class PaginatedModelsLoader implements ModelsLoader
                 : new LengthAwarePaginator($model->getRelation($this->relation), $total, $first, $page);
 
             $model->setRelation($this->relation, $paginator);
+        }
+    }
+
+    /**
+     * Let Laravel's automatic eager loading start from the related models.
+     *
+     * By default, it starts from the parents and collects the related models through their relation.
+     * This does not work once the relation holds a paginator, because Laravel only expects models or collections there.
+     *
+     * @see \Illuminate\Database\Eloquent\Collection::withRelationshipAutoloading()
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $relatedModels
+     */
+    protected function autoloadRelationsWithinRelatedModels(EloquentCollection $relatedModels): void
+    {
+        // TODO remove when requiring Laravel 12.8 or later
+        if (! method_exists(Model::class, 'autoloadRelationsUsing')) { // @phpstan-ignore function.alreadyNarrowedType (depends on the Laravel version)
+            return;
+        }
+
+        $callback = static fn (array $tuples) => $relatedModels->loadMissingRelationshipChain($tuples);
+
+        foreach ($relatedModels as $relatedModel) {
+            if ($relatedModel->hasRelationAutoloadCallback()) {
+                $relatedModel->autoloadRelationsUsing($callback, $relatedModels);
+            }
         }
     }
 }
