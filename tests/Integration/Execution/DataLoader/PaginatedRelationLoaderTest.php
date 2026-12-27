@@ -208,7 +208,7 @@ final class PaginatedRelationLoaderTest extends DBTestCase
         }
 
         type User {
-            tasks: [Task!]! @hasMany(type: PAGINATOR)
+            tasks: [Task!]! @hasMany(type: PAGINATOR) @orderBy(column: "id")
         }
 
         type Query {
