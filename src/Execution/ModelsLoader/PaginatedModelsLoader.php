@@ -33,6 +33,7 @@ class PaginatedModelsLoader implements ModelsLoader
         $this->loadDefaultWith($relatedModels);
         $this->associateRelationModels($parents, $relatedModels);
         $this->convertRelationToPaginator($parents);
+        $this->autoloadRelationsWithinRelatedModels($relatedModels);
     }
 
     public function extract(Model $model): mixed
@@ -47,10 +48,10 @@ class PaginatedModelsLoader implements ModelsLoader
      */
     protected function loadRelatedModels(EloquentCollection $parents): EloquentCollection
     {
-        $relations = $parents->toBase()
+        $relationQueries = $parents->toBase()
             // One query per row, not per instance
             ->unique(static fn (Model $model): string => ModelKey::build($model))
-            ->map(function (Model $model) use ($parents): Relation {
+            ->map(function (Model $model) use ($parents): EloquentBuilder {
                 $relation = $this->relationInstance($parents);
 
                 $relation->addEagerConstraints([$model]);
@@ -62,20 +63,19 @@ class PaginatedModelsLoader implements ModelsLoader
                     $relation->addSelect($select);
                 }
 
-                return $relation->forPage($this->paginationArgs->page, $this->paginationArgs->first);
+                // Use ->getQuery() to respect model scopes, such as soft deletes
+                return $relation->forPage($this->paginationArgs->page, $this->paginationArgs->first)
+                    ->getQuery();
             });
 
         // Merge all the relation queries into a single query with UNION ALL.
 
-        $firstRelation = $relations->shift();
-        assert($firstRelation instanceof Relation, 'Non-null because only non-empty lists of parents are passed into this loader.');
+        $firstQuery = $relationQueries->shift();
+        assert($firstQuery instanceof EloquentBuilder, 'Non-null because only non-empty lists of parents are passed into this loader.');
 
-        // Use ->getQuery() to respect model scopes, such as soft deletes
-        $mergedRelationQuery = $relations->reduce(
-            static fn (EloquentBuilder $builder, Relation $relation): EloquentBuilder => $builder->unionAll(
-                $relation->getQuery(),
-            ),
-            $firstRelation->getQuery(),
+        $mergedRelationQuery = $relationQueries->reduce(
+            static fn (EloquentBuilder $builder, EloquentBuilder $query): EloquentBuilder => $builder->unionAll($query),
+            $firstQuery,
         );
 
         $relatedModels = $mergedRelationQuery->get();
@@ -186,6 +186,32 @@ class PaginatedModelsLoader implements ModelsLoader
                 : new LengthAwarePaginator($model->getRelation($this->relation), $total, $first, $page);
 
             $model->setRelation($this->relation, $paginator);
+        }
+    }
+
+    /**
+     * Let Laravel's automatic eager loading start from the related models.
+     *
+     * By default, it starts from the parents and collects the related models through their relation.
+     * This does not work once the relation holds a paginator, because Laravel only expects models or collections there.
+     *
+     * @see \Illuminate\Database\Eloquent\Collection::withRelationshipAutoloading()
+     *
+     * @param  \Illuminate\Database\Eloquent\Collection<array-key, \Illuminate\Database\Eloquent\Model>  $relatedModels
+     */
+    protected function autoloadRelationsWithinRelatedModels(EloquentCollection $relatedModels): void
+    {
+        // TODO remove when requiring Laravel 12.8 or later
+        if (! method_exists(Model::class, 'autoloadRelationsUsing')) { // @phpstan-ignore function.alreadyNarrowedType (depends on the Laravel version)
+            return;
+        }
+
+        $callback = static fn (array $tuples) => $relatedModels->loadMissingRelationshipChain($tuples); // @phpstan-ignore method.notFound (backward compatibility with Laravel < 12.8)
+
+        foreach ($relatedModels as $relatedModel) {
+            if ($relatedModel->hasRelationAutoloadCallback()) { // @phpstan-ignore method.notFound (backward compatibility with Laravel < 12.8)
+                $relatedModel->autoloadRelationsUsing($callback, $relatedModels); // @phpstan-ignore method.notFound (backward compatibility with Laravel < 12.8)
+            }
         }
     }
 }
