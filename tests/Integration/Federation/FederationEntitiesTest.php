@@ -106,6 +106,113 @@ final class FederationEntitiesTest extends TestCase
         ]);
     }
 
+    public function testPassesContextAndResolveInfoToEntityResolverClass(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type FooWithContext @key(fields: "id") {
+          id: ID! @external
+          header: String
+          selection: [String!]!
+        }
+
+        type Query {
+          foo: Int!
+        }
+        GRAPHQL;
+
+        $foo = [
+            '__typename' => 'FooWithContext',
+            'id' => '42',
+        ];
+
+        $resolved = [
+            'header' => 'bar',
+            'selection' => ['__typename', 'id', 'header', 'selection'],
+        ];
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        query ($representations: [_Any!]!) {
+            _entities(representations: $representations) {
+                __typename
+                ... on FooWithContext {
+                    id
+                    header
+                    selection
+                }
+            }
+        }
+        GRAPHQL, [
+            'representations' => [
+                $foo,
+            ],
+        ], [], [
+            'X-Foo' => 'bar',
+        ])->assertExactJson([
+            'data' => [
+                '_entities' => [
+                    $foo + $resolved,
+                ],
+            ],
+        ]);
+    }
+
+    public function testPassesContextAndResolveInfoToBatchedEntityResolverClass(): void
+    {
+        $this->schema = /** @lang GraphQL */ <<<'GRAPHQL'
+        type BatchedFooWithContext @key(fields: "id") {
+          id: ID! @external
+          header: String
+          selection: [String!]!
+        }
+
+        type Query {
+          foo: Int!
+        }
+        GRAPHQL;
+
+        $foo1 = [
+            '__typename' => 'BatchedFooWithContext',
+            'id' => '42',
+        ];
+
+        $foo2 = [
+            '__typename' => 'BatchedFooWithContext',
+            'id' => '69',
+        ];
+
+        $resolved = [
+            'header' => 'bar',
+            'selection' => ['__typename', 'id', 'header', 'selection'],
+        ];
+
+        $this->graphQL(/** @lang GraphQL */ <<<'GRAPHQL'
+        query ($representations: [_Any!]!) {
+            _entities(representations: $representations) {
+                __typename
+                ... on BatchedFooWithContext {
+                    id
+                    header
+                    selection
+                }
+            }
+        }
+        GRAPHQL, [
+            'representations' => [
+                $foo1,
+                $foo2,
+            ],
+        ], [], [
+            'X-Foo' => 'bar',
+        ])->assertExactJson([
+            'data' => [
+                '_entities' => [
+                    $foo1 + $resolved,
+                    $foo2 + $resolved,
+                ],
+            ],
+        ]);
+    }
+
     /** https://github.com/apollographql/apollo-federation-subgraph-compatibility/issues/70. */
     public function testMaintainsOrderOfRepresentationsInResult(): void
     {

@@ -22,7 +22,7 @@ use Nuwave\Lighthouse\Schema\SchemaBuilder;
 use Nuwave\Lighthouse\Support\Utils;
 
 /**
- * @phpstan-type SingleEntityResolverFn callable(array<string, mixed>): mixed
+ * @phpstan-type SingleEntityResolverFn callable(array<string, mixed>, \Nuwave\Lighthouse\Support\Contracts\GraphQLContext, \Nuwave\Lighthouse\Execution\ResolveInfo): mixed
  * @phpstan-type EntityResolver SingleEntityResolverFn|BatchedEntityResolver
  */
 class EntityResolverProvider

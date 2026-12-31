@@ -25,7 +25,7 @@ An example of such a request is shown below:
 
 After validating that type `Foo` exists, Lighthouse looks for a resolver class.
 It searches the namespace configured in `lighthouse.federation.entities_resolver_namespace`.
-The resolver class is expected to contain a method `__invoke()` which takes a single argument: the array form of the representation.
+The resolver class is expected to contain a method `__invoke()` which takes the array form of the representation as its first argument.
 
 ```php
 namespace App\GraphQL\ReferenceResolvers;
@@ -39,6 +39,28 @@ final class Foo
     }
 }
 ```
+
+Lighthouse also passes the context and the resolve info as the second and third argument.
+You can leave them out if you do not need them.
+
+```php
+namespace App\GraphQL\ReferenceResolvers;
+
+use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
+
+final class Foo
+{
+    /** @param array{__typename: string, id: int} $representation */
+    public function __invoke(array $representation, GraphQLContext $context, ResolveInfo $resolveInfo)
+    {
+        // TODO return a value that matches type Foo
+    }
+}
+```
+
+The `ResolveInfo` describes the `_entities` field, which is shared by all requested entities.
+Its field selection can thus include fields of other entity types.
 
 The method should return an object that has the same name as the entity, or additionally return the field `__typename`.
 
@@ -108,6 +130,28 @@ final class Product implements BatchedEntityResolver
         }
 
         return $result;
+    }
+}
+```
+
+The context and the resolve info are passed as the second and third argument, as in [Single Entity Resolvers](#single-entity-resolvers).
+They are not part of the interface, so the additional parameters must be optional.
+
+```php
+namespace App\GraphQL\ReferenceResolvers;
+
+use Nuwave\Lighthouse\Execution\ResolveInfo;
+use Nuwave\Lighthouse\Federation\BatchedEntityResolver;
+use Nuwave\Lighthouse\Support\Contracts\GraphQLContext;
+
+final class Foo implements BatchedEntityResolver
+{
+    /**
+     * @param  array<string, array{__typename: string, id: int}>  $representations
+     */
+    public function __invoke(array $representations, ?GraphQLContext $context = null, ?ResolveInfo $resolveInfo = null): iterable
+    {
+        // TODO return multiple values that match type Foo
     }
 }
 ```
