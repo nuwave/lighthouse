@@ -57,12 +57,12 @@ class Entities
 
             $resolver = $this->entityResolverProvider->resolver($typename);
             if ($resolver instanceof BatchedEntityResolver) {
-                foreach ($resolver($representations) as $hash => $result) {
+                foreach ($resolver($representations, $context, $resolveInfo) as $hash => $result) { // @phpstan-ignore arguments.count (adding parameters to the interface would break existing implementations)
                     $assignResultsByHash($result, $hash);
                 }
             } else {
                 foreach ($representations as $hash => $representation) {
-                    $result = $resolver($representation);
+                    $result = $resolver($representation, $context, $resolveInfo);
                     $assignResultsByHash($result, $hash);
                 }
             }
